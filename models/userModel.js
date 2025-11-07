@@ -52,6 +52,7 @@ const userSchema = new mongoose.Schema(
     passwordResetOtp: String,
     passwordResetOtpExpires: Date,
   },
+
   { timestamps: true }
 );
 
