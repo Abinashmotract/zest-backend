@@ -10,7 +10,11 @@ const {
     getOrderById,
     getAllOrders,
     getOrdersByUser,
-    getOrdersByEmployee
+    getOrdersByEmployee,
+    getAllPayments,
+    getOrderStats,
+    getPaymentSummaryByDate,
+    getAllEmployeesTaskSummaryByDate
 } = require("../controllers/orderController");
 
 router.post("/bookPickup", verifyToken(['user']), bookPickup);
@@ -22,5 +26,9 @@ router.get("/getAllOrders", verifyToken(['admin']), getAllOrders);
 router.get("/getOrdersByUser/:userId", verifyToken(['user','admin']), getOrdersByUser);
 router.get("/getOrdersByEmployee/:employeeId", verifyToken(['employee','admin']), getOrdersByEmployee);
 router.put("/assignDeliveryEmployee/:orderId", verifyToken(['admin']), assignDeliveryEmployee);
+router.get("/getAllPayments", verifyToken(['admin']), getAllPayments);
+router.get("/getOrderStats", verifyToken(['admin']),getOrderStats);
+router.get("/paymentSummary", verifyToken(['admin']), getPaymentSummaryByDate);
+router.get("/employeeTaskSummary", verifyToken(['admin']), getAllEmployeesTaskSummaryByDate);
 
 module.exports = router;

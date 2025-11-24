@@ -41,7 +41,7 @@ exports.updateTaskStatus = async (req, res) => {
 exports.getTasksByEmployee = async (req, res) => {
   try {
     const { employeeId } = req.params;
-    const { status } = req.query; 
+    const { status } = req.query;
 
     const query = { employeeId };
 
@@ -50,7 +50,8 @@ exports.getTasksByEmployee = async (req, res) => {
       if (!validStatuses.includes(status)) {
         return res.status(400).json({
           success: false,
-          message: "Invalid status filter. Allowed values: pending, in-progress, completed, cancelled",
+          message:
+            "Invalid status filter. Allowed values: pending, in-progress, completed, cancelled",
         });
       }
       query.status = status;
@@ -67,22 +68,13 @@ exports.getTasksByEmployee = async (req, res) => {
       })
       .sort({ scheduledDate: 1, timeSlot: 1, createdAt: -1 });
 
-    if (!tasks.length) {
-      return res.status(404).json({
-        success: false,
-        message: status
-          ? `No ${status} tasks found for this employee`
-          : "No tasks found for this employee",
-      });
-    }
-
     res.status(200).json({
       success: true,
       message: status
         ? `Tasks retrieved successfully with status: ${status}`
         : "Tasks retrieved successfully",
       count: tasks.length,
-      tasks,
+      tasks: tasks || [],
     });
   } catch (error) {
     console.error("Error fetching tasks:", error);
@@ -93,6 +85,7 @@ exports.getTasksByEmployee = async (req, res) => {
     });
   }
 };
+
 
 
 exports.getTasksByEmployeeAndDate = async (req, res) => {

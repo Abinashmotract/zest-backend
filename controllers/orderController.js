@@ -2,6 +2,7 @@ const Order = require('../models/orderModel');
 const Cart = require('../models/cartModel');
 const Payment = require('../models/paymentModel');
 const Task = require('../models/taskModel');
+const Employee = require('../models/employeeModel')
 const generateInvoicePDF = require("../utils/generateInvoicePDF");
 const sendInvoiceEmail = require("../utils/sendInvoiceEmail");
 const path = require("path");
@@ -199,7 +200,7 @@ exports.markPaymentReceived = async (req, res) => {
 
 exports.updateOrderStatus = async (req, res) => {
   try {
-    const { orderId} = req.params;
+    const { orderId } = req.params;
     const { status } = req.body;
 
     const validStatuses = ['pickup-scheduled', 'picked-up', 'in-process', 'out-for-delivery', 'delivered', 'cancelled'];
@@ -323,5 +324,342 @@ exports.getOrdersByEmployee = async (req, res) => {
   } catch (error) {
     console.error('Error retrieving orders by employee:', error);
     res.status(500).json({ message: 'Internal Server Error', error });
+  }
+};
+
+exports.getAllPayments = async (req, res) => {
+  try {
+    const {
+      page = 1,
+      limit = 10,
+      paymentMethod,
+      paymentStatus,
+      startDate,
+      endDate,
+      sort = "desc", // 'asc' or 'desc'
+    } = req.query;
+
+    const skip = (page - 1) * limit;
+
+    const query = {};
+
+    if (paymentMethod) {
+      query.paymentMethod = paymentMethod;
+    }
+
+    if (paymentStatus) {
+      query.paymentStatus = paymentStatus;
+    }
+
+    if (startDate || endDate) {
+      query.createdAt = {};
+      if (startDate) query.createdAt.$gte = new Date(startDate);
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        query.createdAt.$lte = end;
+      }
+    }
+
+    const payments = await Payment.find(query)
+      .populate({
+        path: "userId",
+        select: "fullName email phoneNumber",
+      })
+      .populate({
+        path: "orderId",
+        select: "totalAmount orderStatus",
+      })
+      .sort({ createdAt: sort === "asc" ? 1 : -1 })
+      .skip(parseInt(skip))
+      .limit(parseInt(limit));
+
+    const totalPayments = await Payment.countDocuments(query);
+
+    res.status(200).json({
+      success: true,
+      message: "Payments retrieved successfully",
+      pagination: {
+        currentPage: parseInt(page),
+        totalPages: Math.ceil(totalPayments / limit),
+        totalPayments,
+      },
+      filtersUsed: {
+        paymentMethod: paymentMethod || "all",
+        paymentStatus: paymentStatus || "all",
+        dateRange: {
+          start: startDate || "none",
+          end: endDate || "none",
+        },
+      },
+      payments,
+    });
+  } catch (error) {
+    console.error("Error fetching payments:", error);
+    res.status(500).json({
+      success: false,
+      message: "Internal Server Error",
+      error,
+    });
+  }
+};
+
+
+exports.getOrderStats = async (req, res) => {
+  try {
+    const { date } = req.query;
+    const now = new Date();
+
+    let selectedDate = date ? new Date(date) : now;
+
+    if (isNaN(selectedDate)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid date format. Use YYYY-MM-DD.",
+      });
+    }
+
+    const startOfDay = new Date(selectedDate.setHours(0, 0, 0, 0));
+    const endOfDay = new Date(selectedDate.setHours(23, 59, 59, 999));
+
+    const startOfWeek = new Date(now);
+    startOfWeek.setDate(now.getDate() - now.getDay());
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const dailyCount = await Order.countDocuments({
+      createdAt: { $gte: startOfDay, $lte: endOfDay },
+    });
+
+    const weeklyCount = await Order.countDocuments({
+      createdAt: { $gte: startOfWeek },
+    });
+
+    const monthlyCount = await Order.countDocuments({
+      createdAt: { $gte: startOfMonth },
+    });
+
+    const totalOrders = await Order.countDocuments();
+
+    const pickupCount = await Task.countDocuments({
+      taskType: "pickup",
+      scheduledDate: { $gte: startOfDay, $lte: endOfDay },
+    });
+
+    const deliveryCount = await Task.countDocuments({
+      taskType: "delivery",
+      scheduledDate: { $gte: startOfDay, $lte: endOfDay },
+    });
+
+    res.status(200).json({
+      success: true,
+      message: date
+        ? `Order & task stats for ${date}`
+        : "Order statistics fetched successfully",
+      summary: {
+        totalOrders,
+        dailyCount,
+        weeklyCount,
+        monthlyCount,
+        date: date || now.toISOString().split("T")[0],
+        totalPickups: pickupCount,
+        totalDeliveries: deliveryCount,
+      },
+    });
+  } catch (error) {
+    console.error("Error fetching order stats:", error);
+    res.status(500).json({
+      success: false,
+      message: "Internal Server Error",
+      error,
+    });
+  }
+};
+
+exports.getPaymentSummaryByDate = async (req, res) => {
+  try {
+    const { date } = req.query;
+
+    if (!date) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a date in YYYY-MM-DD format.",
+      });
+    }
+
+    const selectedDate = new Date(date);
+    if (isNaN(selectedDate)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid date format. Use YYYY-MM-DD.",
+      });
+    }
+
+    const startOfDay = new Date(selectedDate.setHours(0, 0, 0, 0));
+    const endOfDay = new Date(selectedDate.setHours(23, 59, 59, 999));
+
+    const payments = await Payment.find({
+      createdAt: { $gte: startOfDay, $lte: endOfDay },
+    })
+      .populate({
+        path: "orderId",
+        select: "orderStatus pickupEmployee deliveryEmployee",
+        populate: [
+          { path: "pickupEmployee", select: "fullName" },
+          { path: "deliveryEmployee", select: "fullName" },
+        ],
+      })
+      .populate({
+        path: "userId",
+        select: "fullName email phoneNumber",
+      })
+      .sort({ createdAt: -1 });
+
+    if (!payments.length) {
+      return res.status(200).json({
+        success: true,
+        message: `No payments found for ${date}`,
+        date,
+        totalPayments: 0,
+        payments: [],
+      });
+    }
+
+    const formattedPayments = payments.map((p) => ({
+      amount: p.amount,
+      paymentMethod: p.paymentMethod,
+      paymentStatus: p.paymentStatus,
+      orderStatus: p.orderId?.orderStatus || "N/A",
+      customerName: p.userId?.fullName || "N/A",
+      customerEmail: p.userId?.email || "N/A",
+      customerPhone: p.userId?.phoneNumber || "N/A",
+      pickupEmployee: p.orderId?.pickupEmployee?.fullName || "Not Assigned",
+      deliveryEmployee: p.orderId?.deliveryEmployee?.fullName || "Not Assigned",
+    }));
+
+    const totalPayments = payments.reduce((sum, p) => sum + p.amount, 0);
+
+    res.status(200).json({
+      success: true,
+      message: `Payment summary for ${date}`,
+      date,
+      totalPayments,
+      payments: formattedPayments,
+    });
+  } catch (error) {
+    console.error("Error fetching payment summary by date:", error);
+    res.status(500).json({
+      success: false,
+      message: "Internal Server Error",
+      error,
+    });
+  }
+};
+
+
+exports.getAllEmployeesTaskSummaryByDate = async (req, res) => {
+  try {
+    const { date } = req.query;
+
+    if (!date) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a date in YYYY-MM-DD format.",
+      });
+    }
+
+    const selectedDate = new Date(date);
+    if (isNaN(selectedDate)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid date format. Use YYYY-MM-DD.",
+      });
+    }
+
+    const startOfDay = new Date(selectedDate.setHours(0, 0, 0, 0));
+    const endOfDay = new Date(selectedDate.setHours(23, 59, 59, 999));
+
+    const employees = await Employee.find({ employeeStatus: "active" }).select(
+      "fullName email phoneNumber position"
+    );
+
+    if (!employees.length) {
+      return res.status(404).json({
+        success: false,
+        message: "No active employees found",
+      });
+    }
+
+    const tasks = await Task.find({
+      scheduledDate: { $gte: startOfDay, $lte: endOfDay },
+    })
+      .populate({
+        path: "orderId",
+        select: "orderStatus totalAmount paymentStatus",
+      })
+      .populate({
+        path: "pickupAddress",
+        select: "street city state postalCode",
+      })
+      .populate({
+        path: "deliveryAddress",
+        select: "street city state postalCode",
+      })
+      .populate({
+        path: "employeeId",
+        select: "fullName email phoneNumber position",
+      })
+      .sort({ scheduledDate: 1 });
+
+    const summary = employees.map((employee) => {
+      const employeeTasks = tasks.filter(
+        (t) => t.employeeId?._id.toString() === employee._id.toString()
+      );
+
+      const formattedTasks = employeeTasks.map((t) => ({
+        taskId: t._id,
+        taskType: t.taskType,
+        status: t.status,
+        timeSlot: t.timeSlot,
+        orderStatus: t.orderId?.orderStatus || "N/A",
+        orderAmount: t.orderId?.totalAmount || 0,
+        paymentStatus: t.orderId?.paymentStatus || "N/A",
+        pickupAddress: t.pickupAddress
+          ? `${t.pickupAddress.street}, ${t.pickupAddress.city}, ${t.pickupAddress.state}, ${t.pickupAddress.postalCode}`
+          : "N/A",
+        deliveryAddress: t.deliveryAddress
+          ? `${t.deliveryAddress.street}, ${t.deliveryAddress.city}, ${t.deliveryAddress.state}, ${t.deliveryAddress.postalCode}`
+          : "N/A",
+        notes: t.notes || "",
+      }));
+
+      return {
+        employeeId: employee._id,
+        fullName: employee.fullName,
+        email: employee.email,
+        phoneNumber: employee.phoneNumber,
+        position: employee.position,
+        totalTasks: formattedTasks.length,
+        pending: formattedTasks.filter((t) => t.status === "pending").length,
+        inProgress: formattedTasks.filter((t) => t.status === "in-progress").length,
+        completed: formattedTasks.filter((t) => t.status === "completed").length,
+        cancelled: formattedTasks.filter((t) => t.status === "cancelled").length,
+        tasks: formattedTasks,
+      };
+    });
+
+    res.status(200).json({
+      success: true,
+      message: `Employee task summary for ${date}`,
+      date,
+      totalEmployees: employees.length,
+      summary,
+    });
+  } catch (error) {
+    console.error("Error fetching all employees task summary:", error);
+    res.status(500).json({
+      success: false,
+      message: "Internal Server Error",
+      error,
+    });
   }
 };

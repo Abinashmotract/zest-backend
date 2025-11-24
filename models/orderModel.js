@@ -29,10 +29,10 @@ const orderSchema = new mongoose.Schema({
     default: "pickup-scheduled",
   },
 
-  pickupAddress: { type: mongoose.Schema.Types.ObjectId, ref: "Address", required: true },
-  deliveryAddress: { type: mongoose.Schema.Types.ObjectId, ref: "Address", required: true },
-  scheduledPickupDate: { type: Date, required: true },
-  scheduledPickupTimeSlot: { type: String, required: true },
+  pickupAddress: { type: mongoose.Schema.Types.ObjectId, ref: "Address"},
+  deliveryAddress: { type: mongoose.Schema.Types.ObjectId, ref: "Address"},
+  scheduledPickupDate: { type: Date},
+  scheduledPickupTimeSlot: { type: String},
 
   paymentMethod: { type: String, enum: ["cash-on-delivery"], default: "cash-on-delivery" },
   paymentStatus: { type: String, enum: ["pending", "paid"], default: "pending" },

@@ -22,6 +22,9 @@ const userRoutes = require('./routes/userRoutes');
 const addressRoutes = require('./routes/addressRoutes');
 const orderRoutes = require('./routes/orderRoutes');
 const taskRoutes = require('./routes/taskRoutes');
+const feedbackRoutes = require('./routes/feedbackRoutes');
+const staticContentRoutes = require('./routes/staticContentRoutes');
+const offlineOderRoutes = require('./routes/offlineOrderRoutes')
 
 
 
@@ -34,6 +37,10 @@ app.use('/api/user', userRoutes);
 app.use('/api/order', orderRoutes);
 app.use('/api/address', addressRoutes);
 app.use('/api/task', taskRoutes);
+app.use('/api/feedback', feedbackRoutes);
+app.use('/api/staticContent', staticContentRoutes);
+app.use('/api/adminorder',offlineOderRoutes)
+
 const path = require('path');
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 mongoose
