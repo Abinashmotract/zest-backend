@@ -381,6 +381,76 @@ exports.login = async (req, res) => {
   }
 };
 
+exports.logout = async (req, res) => {
+  try {
+    const role = req.role;        
+    const account = req.user; 
+    if (!role || !account) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid request. User not authenticated.",
+      });
+    }
+    
+    if (role === "admin") {
+      return res.status(200).json({
+        success: true,
+        message: "Admin logged out successfully.",
+      });
+    }
+
+    if (role === "user") {
+      const user = await User.findById(account._id);
+
+      if (!user) {
+        return res.status(404).json({
+          success: false,
+          message: "User not found.",
+        });
+      }
+
+      user.refreshToken = null;  
+      await user.save();
+
+      return res.status(200).json({
+        success: true,
+        message: "User logged out successfully.",
+      });
+    }
+
+    if (role === "employee") {
+      const employee = await Employee.findById(account._id);
+
+      if (!employee) {
+        return res.status(404).json({
+          success: false,
+          message: "Employee not found.",
+        });
+      }
+
+      employee.refreshToken = null;  // employee stores both
+      employee.accessToken = null;
+      await employee.save();
+
+      return res.status(200).json({
+        success: true,
+        message: "Employee logged out successfully.",
+      });
+    }
+
+    return res.status(400).json({
+      success: false,
+      message: "Unknown role.",
+    });
+
+  } catch (err) {
+    console.error("Logout Error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Server error during logout",
+    });
+  }
+};
 
 
 
