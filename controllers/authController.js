@@ -312,9 +312,55 @@ exports.login = async (req, res) => {
       return res.status(404).json({ message: "Account not found" });
     }
 
+    // ----------------------------------------------------------------
+    // 🔥 CHECK INACTIVE STATUS (DO NOT REMOVE)
+    // ----------------------------------------------------------------
+    if (
+      (role === "user" && account.userStatus === "inactive") ||
+      (role === "employee" && account.employeeStatus === "inactive")
+    ) {
+      return res.status(403).json({
+        message: "Account is inactive. Contact support.",
+      });
+    }
+
+    // ----------------------------------------------------------------
+    // 🔥 PASSWORD CHECK
+    // ----------------------------------------------------------------
     const isMatch = await bcrypt.compare(password, account.password);
     if (!isMatch) {
       return res.status(401).json({ message: "Invalid credentials" });
+    }
+
+    // ----------------------------------------------------------------
+    // 🔥 USER VERIFICATION (EMAIL/PHONE OTP FLOW) — PRESERVED
+    // ----------------------------------------------------------------
+    if (role === "user" && !account.isVerified) {
+      let pending = [];
+      const expiry = new Date(Date.now() + 15 * 60 * 1000);
+
+      if (!account.isEmailVerified) {
+        const emailOtp = generateOTP();
+        account.emailOtp = emailOtp;
+        account.emailOtpExpiresAt = expiry;
+        await sendEmail(account.email, "Email Verification", `Your OTP is ${emailOtp}`);
+        pending.push("email");
+      }
+
+      if (!account.isPhoneVerified) {
+        const phoneOtp = generateOTP();
+        account.phoneOtp = phoneOtp;
+        account.phoneOtpExpiresAt = expiry;
+        await sendSMS(account.phoneNumber, `Your OTP is ${phoneOtp}`);
+        pending.push("phone");
+      }
+
+      await account.save();
+
+      return res.status(403).json({
+        message: `Account not verified. OTP sent to: ${pending.join(" & ")}`,
+        pendingVerification: pending,
+      });
     }
 
     if (role === "user" && longitude && latitude) {
@@ -322,17 +368,15 @@ exports.login = async (req, res) => {
       const parsedLat = parseFloat(latitude);
 
       if (!isNaN(parsedLon) && !isNaN(parsedLat)) {
-        let address = await Address.findOne({
-          userId: account._id,
-          isDefault: true,
-        });
+        let initialAddress = await Address.findOne({ userId: account._id })
+          .sort({ createdAt: 1 });
 
-        if (address) {
-          address.currentAddress = {
+        if (initialAddress) {
+          initialAddress.currentAddress = {
             type: "Point",
             coordinates: [parsedLon, parsedLat],
           };
-          await address.save();
+          await initialAddress.save();
         } else {
           await Address.create({
             userId: account._id,
@@ -370,7 +414,9 @@ exports.login = async (req, res) => {
         fullName: account.fullName,
         email: account.email,
         phoneNumber: account.phoneNumber,
+        position: role === "employee" ? account.position : undefined,
         profileImage: account.profileImage,
+        isVerified: role === "user" ? account.isVerified : true,
       },
       accessToken,
       refreshToken,
