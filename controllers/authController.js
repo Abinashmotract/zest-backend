@@ -312,9 +312,6 @@ exports.login = async (req, res) => {
       return res.status(404).json({ message: "Account not found" });
     }
 
-    // ----------------------------------------------------------------
-    // 🔥 CHECK INACTIVE STATUS (DO NOT REMOVE)
-    // ----------------------------------------------------------------
     if (
       (role === "user" && account.userStatus === "inactive") ||
       (role === "employee" && account.employeeStatus === "inactive")
@@ -323,18 +320,11 @@ exports.login = async (req, res) => {
         message: "Account is inactive. Contact support.",
       });
     }
-
-    // ----------------------------------------------------------------
-    // 🔥 PASSWORD CHECK
-    // ----------------------------------------------------------------
     const isMatch = await bcrypt.compare(password, account.password);
     if (!isMatch) {
       return res.status(401).json({ message: "Invalid credentials" });
     }
 
-    // ----------------------------------------------------------------
-    // 🔥 USER VERIFICATION (EMAIL/PHONE OTP FLOW) — PRESERVED
-    // ----------------------------------------------------------------
     if (role === "user" && !account.isVerified) {
       let pending = [];
       const expiry = new Date(Date.now() + 15 * 60 * 1000);
