@@ -24,7 +24,7 @@ exports.register = async (req, res) => {
       landmark,
       longitude,
       latitude,
-      addressType, 
+      addressType,
     } = req.body;
 
     if (!/^[A-Za-z\s]+$/.test(fullName) || fullName.length > 30) {
@@ -64,13 +64,25 @@ exports.register = async (req, res) => {
       });
     }
 
-    const parsedLongitude = parseFloat(longitude);
-    const parsedLatitude = parseFloat(latitude);
-    if (isNaN(parsedLongitude) || isNaN(parsedLatitude)) {
-      return res.status(400).json({ message: "Invalid coordinates provided." });
+    let location = undefined;
+    if (longitude && latitude) {
+      const parsedLongitude = parseFloat(longitude);
+      const parsedLatitude = parseFloat(latitude);
+
+      if (isNaN(parsedLongitude) || isNaN(parsedLatitude)) {
+        return res.status(400).json({
+          message: "Invalid coordinates provided.",
+        });
+      }
+
+      location = {
+        type: "Point",
+        coordinates: [parsedLongitude, parsedLatitude],
+      };
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
+
     const emailOtp = generateOTP();
     const phoneOtp = generateOTP();
     const expiry = new Date(Date.now() + 15 * 60 * 1000);
@@ -96,11 +108,8 @@ exports.register = async (req, res) => {
 
     await Address.create({
       userId: user._id,
-      addressType: addressType || "Home", 
-      currentAddress: {
-        type: "Point",
-        coordinates: [parsedLongitude, parsedLatitude],
-      },
+      addressType: addressType || "Home",
+      currentAddress: location, 
       zipCode,
       houseNumber,
       streetName,
@@ -281,7 +290,7 @@ exports.resendOtp = async (req, res) => {
 
 exports.login = async (req, res) => {
   try {
-    const { email, password, role } = req.body;
+    const { email, password, role, longitude, latitude } = req.body;
 
     if (!email || !password || !role) {
       return res.status(400).json({
@@ -303,46 +312,39 @@ exports.login = async (req, res) => {
       return res.status(404).json({ message: "Account not found" });
     }
 
-    if (
-      (role === "user" && account.userStatus === "inactive") ||
-      (role === "employee" && account.employeeStatus === "inactive")
-    ) {
-      return res.status(403).json({
-        message: "Account is inactive. Contact support.",
-      });
-    }
-
     const isMatch = await bcrypt.compare(password, account.password);
     if (!isMatch) {
       return res.status(401).json({ message: "Invalid credentials" });
     }
 
-    if (role === "user" && !account.isVerified) {
-      let pending = [];
-      const expiry = new Date(Date.now() + 15 * 60 * 1000);
+    if (role === "user" && longitude && latitude) {
+      const parsedLon = parseFloat(longitude);
+      const parsedLat = parseFloat(latitude);
 
-      if (!account.isEmailVerified) {
-        const emailOtp = generateOTP();
-        account.emailOtp = emailOtp;
-        account.emailOtpExpiresAt = expiry;
-        await sendEmail(account.email, "Email Verification", `Your OTP is ${emailOtp}`);
-        pending.push("email");
+      if (!isNaN(parsedLon) && !isNaN(parsedLat)) {
+        let address = await Address.findOne({
+          userId: account._id,
+          isDefault: true,
+        });
+
+        if (address) {
+          address.currentAddress = {
+            type: "Point",
+            coordinates: [parsedLon, parsedLat],
+          };
+          await address.save();
+        } else {
+          await Address.create({
+            userId: account._id,
+            isDefault: true,
+            addressType: "Home",
+            currentAddress: {
+              type: "Point",
+              coordinates: [parsedLon, parsedLat],
+            },
+          });
+        }
       }
-
-      if (!account.isPhoneVerified) {
-        const phoneOtp = generateOTP();
-        account.phoneOtp = phoneOtp;
-        account.phoneOtpExpiresAt = expiry;
-        await sendSMS(account.phoneNumber, `Your OTP is ${phoneOtp}`);
-        pending.push("phone");
-      }
-
-      await account.save();
-
-      return res.status(403).json({
-        message: `Account not verified. OTP sent to: ${pending.join(" & ")}`,
-        pendingVerification: pending,
-      });
     }
 
     const accessToken = jwt.sign(
@@ -368,9 +370,7 @@ exports.login = async (req, res) => {
         fullName: account.fullName,
         email: account.email,
         phoneNumber: account.phoneNumber,
-        position: role === "employee" ? account.position : undefined,
         profileImage: account.profileImage,
-        isVerified: role === "user" ? account.isVerified : true,
       },
       accessToken,
       refreshToken,
@@ -380,6 +380,7 @@ exports.login = async (req, res) => {
     res.status(500).json({ message: "Server Error" });
   }
 };
+
 
 exports.logout = async (req, res) => {
   try {
