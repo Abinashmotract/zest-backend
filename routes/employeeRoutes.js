@@ -24,8 +24,8 @@ router.post("/login", loginEmployee);
 router.get("/getById/:id", verifyToken(['admin', 'employee', 'user']), getEmployeeById);
 router.get("/getTasksForDay/:employeeId/:date", verifyToken(['admin', 'employee']), getEmployeeTasksForDay);
 router.put("/updatePassword/:employeeId", verifyToken(['employee']), updateEmployeePassword);
-router.post("/forgotPassword",verifyToken(['employee']), employeeForgotPassword);
-router.post("/resetPassword",verifyToken(['employee']), employeeResetPassword);
+router.post("/forgotPassword", employeeForgotPassword);
+router.post("/resetPassword", employeeResetPassword);
 router.put("/updateStatus/:id", verifyToken(['admin']), updateEmployeeStatus);
 
 module.exports = router;

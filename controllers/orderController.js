@@ -2,11 +2,10 @@ const Order = require('../models/orderModel');
 const Cart = require('../models/cartModel');
 const Payment = require('../models/paymentModel');
 const Task = require('../models/taskModel');
-const Employee = require('../models/employeeModel')
+const Employee = require('../models/employeeModel');
 const generateInvoicePDF = require("../utils/generateInvoicePDF");
 const sendInvoiceEmail = require("../utils/sendInvoiceEmail");
 const path = require("path");
-
 
 exports.bookPickup = async (req, res) => {
   try {
@@ -30,6 +29,7 @@ exports.bookPickup = async (req, res) => {
       userId,
       items,
       totalAmount,
+      finalAmount: totalAmount,
       pickupAddress: pickupAddressId,
       deliveryAddress: deliveryAddressId,
       scheduledPickupDate,
@@ -43,6 +43,8 @@ exports.bookPickup = async (req, res) => {
       userId,
       orderId: order._id,
       amount: totalAmount,
+      paidAmount: 0,
+      dueAmount: totalAmount,
       paymentMethod: 'cash-on-delivery',
       paymentStatus: 'pending',
       invoiceNumber: `TEMP-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
@@ -60,24 +62,204 @@ exports.bookPickup = async (req, res) => {
   }
 };
 
+exports.updateOrderPricing = async (req, res) => {
+  try {
+    const { orderId } = req.params;
+    const { updatedAmount, updatedBy } = req.body;
+
+    const order = await Order.findById(orderId);
+    if (!order) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+
+    if (order.orderStatus === 'delivered' || order.orderStatus === 'cancelled') {
+      return res.status(400).json({ 
+        message: "Cannot update pricing for delivered or cancelled orders" 
+      });
+    }
+
+    order.priceHistory.push({
+      previousAmount: order.finalAmount,
+      updatedAmount: updatedAmount,
+      updatedAt: new Date()
+    });
+
+    order.finalAmount = updatedAmount;
+    order.adminUpdated = true;
+
+    await order.save();
+
+    const payment = await Payment.findOne({ orderId });
+    if (payment) {
+      payment.amount = updatedAmount;
+      payment.dueAmount = updatedAmount - payment.paidAmount;
+      await payment.save();
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Order pricing updated successfully",
+      order,
+    });
+  } catch (error) {
+    console.error("Error updating order pricing:", error);
+    res.status(500).json({ success: false, message: "Internal Server Error", error });
+  }
+};
+
+exports.processPayment = async (req, res) => {
+  try {
+    const { orderId } = req.params;
+    const { paidAmount, paymentMethod, note, isPartial = false } = req.body;
+
+    const order = await Order.findById(orderId)
+      .populate("userId")
+      .populate("items.categoryId");
+
+    if (!order) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+
+    const payment = await Payment.findOne({ orderId });
+    if (!payment) {
+      return res.status(404).json({ message: "Payment record not found" });
+    }
+
+    const finalAmount = order.finalAmount || order.totalAmount;
+    const maxAllowedPayment = finalAmount - payment.paidAmount;
+    
+    if (paidAmount <= 0) {
+      return res.status(400).json({
+        message: "Payment amount must be greater than 0"
+      });
+    }
+
+    if (paidAmount > maxAllowedPayment) {
+      return res.status(400).json({
+        message: `Payment amount exceeds due amount. Maximum allowed: ${maxAllowedPayment}`
+      });
+    }
+    const newPaidAmount = payment.paidAmount + paidAmount;
+    const newDueAmount = finalAmount - newPaidAmount;
+    
+    payment.paidAmount = newPaidAmount;
+    payment.dueAmount = newDueAmount;
+    payment.isPartial = isPartial || newDueAmount > 0;
+    
+    const transactionId = `TXN-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    payment.payments.push({
+      paid: paidAmount,
+      paymentMethod: paymentMethod,
+      paymentStatus: 'completed',
+      paidAt: new Date(),
+      transactionId: transactionId,
+      note: note || ''
+    });
+
+    if (newDueAmount === 0) {
+      payment.paymentStatus = 'completed';
+      order.paymentStatus = 'paid';
+    } else if (newPaidAmount > 0) {
+      payment.paymentStatus = 'partial';
+      order.paymentStatus = 'partial';
+    }
+
+    await payment.save();
+    await order.save();
+
+    if (newDueAmount === 0) {
+      const invoiceNumber = `INV-${Date.now()}`;
+      const filePath = await generateInvoicePDF(order, order.userId, payment);
+
+      const baseUrl = process.env.BASE_URL || `${req.protocol}://${req.get("host")}`;
+      const invoiceUrl = `${baseUrl}/invoices/${path.basename(filePath)}`;
+
+      payment.invoiceUrl = invoiceUrl;
+      payment.invoiceNumber = invoiceNumber;
+      await payment.save();
+
+      order.invoiceUrl = invoiceUrl;
+      await order.save();
+
+      try {
+        await sendInvoiceEmail(order.userId.email, invoiceUrl);
+        console.log("Invoice email sent to:", order.userId.email);
+      } catch (emailError) {
+        console.error("Failed to send invoice email:", emailError);
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `Payment processed successfully. Paid: ${paidAmount}, Due: ${newDueAmount}`,
+      payment: {
+        totalAmount: finalAmount,
+        paidAmount: newPaidAmount,
+        dueAmount: newDueAmount,
+        paymentStatus: payment.paymentStatus,
+        isPartial: payment.isPartial,
+        transactionId: transactionId
+      },
+      order
+    });
+
+  } catch (error) {
+    console.error("Error processing payment:", error);
+    res.status(500).json({ success: false, message: "Internal Server Error", error });
+  }
+};
+
 exports.assignEmployeePickup = async (req, res) => {
   try {
     const { orderId } = req.params;
     const { employeeId } = req.body;
 
     const order = await Order.findById(orderId);
-    if (!order) return res.status(404).json({ message: "Order not found" });
-
-    if (order.pickupEmployee) {
-      return res.status(400).json({ message: "Pickup employee already assigned" });
+    if (!order) {
+      return res.status(404).json({ success: false, message: "Order not found" });
     }
 
-    // Create pickup task
+    const employee = await Employee.findById(employeeId);
+    if (!employee) {
+      return res.status(404).json({ success: false, message: "Employee not found" });
+    }
+
+    if (!order.pickupAddress) {
+      return res.status(400).json({
+        success: false,
+        message: "Pickup cannot be assigned. This is an offline order (no pickup address)."
+      });
+    }
+
+    if (!order.scheduledPickupDate || !order.scheduledPickupTimeSlot) {
+      return res.status(400).json({
+        success: false,
+        message: "Order must have scheduledPickupDate and scheduledPickupTimeSlot"
+      });
+    }
+
+    if (order.pickupEmployee && order.pickupTaskId) {
+      await Task.findByIdAndUpdate(order.pickupTaskId, {
+        employeeId,
+        status: "pending"
+      });
+
+      order.pickupEmployee = employeeId;
+      await order.save();
+
+      return res.status(200).json({
+        success: true,
+        message: "Pickup employee reassigned successfully",
+        order,
+        reassigned: true
+      });
+    }
+
     const pickupTask = await Task.create({
       orderId: order._id,
       employeeId,
-      pickupAddress: order.pickupAddress,
-      deliveryAddress: order.deliveryAddress,
+      pickupAddress: order.pickupAddress,         
+      deliveryAddress: order.deliveryAddress,     
       taskType: "pickup",
       scheduledDate: order.scheduledPickupDate,
       timeSlot: order.scheduledPickupTimeSlot,
@@ -92,7 +274,9 @@ exports.assignEmployeePickup = async (req, res) => {
       message: "Pickup employee assigned successfully",
       order,
       task: pickupTask,
+      reassigned: false
     });
+
   } catch (error) {
     console.error("Error assigning pickup employee:", error);
     res.status(500).json({ success: false, message: "Internal Server Error", error });
@@ -107,18 +291,43 @@ exports.assignDeliveryEmployee = async (req, res) => {
     const order = await Order.findById(orderId);
     if (!order) return res.status(404).json({ message: "Order not found" });
 
-    if (order.deliveryEmployee) {
-      return res.status(400).json({ message: "Delivery employee already assigned" });
+    const employee = await Employee.findById(employeeId);
+    if (!employee) {
+      return res.status(404).json({ message: "Employee not found" });
+    }
+    if (!order.deliveryAddress) {
+      return res.status(400).json({
+        success: false,
+        message: "Delivery cannot be assigned because deliveryAddress is missing."
+      });
+    }
+
+    if (order.deliveryEmployee && order.deliveryTaskId) {
+      const updateData = { employeeId, status: "pending" };
+      if (scheduledDate) updateData.scheduledDate = scheduledDate;
+      if (timeSlot) updateData.timeSlot = timeSlot;
+
+      await Task.findByIdAndUpdate(order.deliveryTaskId, updateData);
+
+      order.deliveryEmployee = employeeId;
+      await order.save();
+
+      return res.status(200).json({
+        success: true,
+        message: "Delivery employee reassigned successfully",
+        order,
+        reassigned: true
+      });
     }
 
     const deliveryTask = await Task.create({
       orderId: order._id,
       employeeId,
-      pickupAddress: order.pickupAddress,
-      deliveryAddress: order.deliveryAddress,
+      pickupAddress: order.pickupAddress || null, 
+      deliveryAddress: order.deliveryAddress,    
       taskType: "delivery",
-      scheduledDate,
-      timeSlot,
+      scheduledDate: scheduledDate || new Date(),
+      timeSlot: timeSlot || "9:00 AM - 6:00 PM",
     });
 
     order.deliveryEmployee = employeeId;
@@ -130,7 +339,9 @@ exports.assignDeliveryEmployee = async (req, res) => {
       message: "Delivery employee assigned successfully",
       order,
       task: deliveryTask,
+      reassigned: false
     });
+
   } catch (error) {
     console.error("Error assigning delivery employee:", error);
     res.status(500).json({ success: false, message: "Internal Server Error", error });
@@ -138,60 +349,97 @@ exports.assignDeliveryEmployee = async (req, res) => {
 };
 
 
+exports.getOrderPaymentDetails = async (req, res) => {
+  try {
+    const { orderId } = req.params;
+
+    const payment = await Payment.findOne({ orderId })
+      .populate('userId', 'fullName email phoneNumber')
+      .populate('orderId', 'totalAmount finalAmount orderStatus items')
+      .populate({
+        path: 'orderId',
+        populate: {
+          path: 'items.categoryId',
+          select: 'name pricePerPiece'
+        }
+      });
+
+    if (!payment) {
+      return res.status(404).json({ message: "Payment record not found" });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Payment details retrieved successfully",
+      payment
+    });
+  } catch (error) {
+    console.error("Error fetching payment details:", error);
+    res.status(500).json({ success: false, message: "Internal Server Error", error });
+  }
+};
+
+exports.getOrderPricingHistory = async (req, res) => {
+  try {
+    const { orderId } = req.params;
+
+    const order = await Order.findById(orderId).select(
+      "priceHistory totalAmount finalAmount adminUpdated"
+    );
+
+    if (!order) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+
+    let populated = order;
+    try {
+      populated = await order.populate("priceHistory.updatedBy", "fullName email");
+    } catch (err) {
+      console.warn("Populate skipped:", err.message);
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Pricing history retrieved successfully",
+      pricingHistory: populated.priceHistory,
+      currentPricing: {
+        originalAmount: populated.totalAmount,
+        finalAmount: populated.finalAmount,
+        adminUpdated: populated.adminUpdated,
+      },
+    });
+  } catch (error) {
+    console.error("Error fetching pricing history:", error);
+    res.status(500).json({ success: false, message: "Internal Server Error", error });
+  }
+};
+
 
 exports.markPaymentReceived = async (req, res) => {
   try {
     const { orderId } = req.params;
-    const { receivedAt } = req.body;
+    const { receivedAt, paidAmount } = req.body;
+    
     const order = await Order.findById(orderId)
       .populate("userId")
       .populate("items.categoryId");
 
     if (!order) return res.status(404).json({ message: "Order not found" });
-    if (order.paymentStatus === "paid") {
-      return res.status(400).json({ message: "Payment already marked as paid" });
-    }
+    
+    const finalAmount = order.finalAmount || order.totalAmount;
+    const paymentAmount = paidAmount || finalAmount;
 
-    order.paymentStatus = "paid";
-    order.isPaidAt = receivedAt;
-    await order.save();
+    const paymentReq = {
+      params: { orderId },
+      body: {
+        paidAmount: paymentAmount,
+        paymentMethod: 'cash-on-delivery',
+        note: `Payment received at ${receivedAt || 'delivery'}`,
+        isPartial: paidAmount ? paidAmount < finalAmount : false
+      }
+    };
 
-    const invoiceNumber = `INV-${Date.now()}`;
-    const transactionId = `TXN-${Math.floor(Math.random() * 1000000000)}`;
-
-    const payment = await Payment.findOneAndUpdate(
-      { orderId },
-      {
-        paymentStatus: "completed",
-        invoiceNumber,
-        transactionId,
-      },
-      { new: true }
-    );
-
-    const filePath = await generateInvoicePDF(order, order.userId, payment);
-
-    const baseUrl = process.env.BASE_URL || `${req.protocol}://${req.get("host")}`;
-    const invoiceUrl = `${baseUrl}/invoices/${path.basename(filePath)}`;
-
-    payment.invoiceUrl = invoiceUrl;
-    await payment.save();
-
-    order.invoiceUrl = invoiceUrl;
-    await order.save();
-
-    try {
-      await sendInvoiceEmail(order.userId.email, invoiceUrl);
-      console.log("Invoice email sent to:", order.userId.email);
-    } catch (emailError) {
-      console.error("Failed to send invoice email:", emailError);
-    }
-
-    res.status(200).json({
-      message: `Payment received successfully at ${receivedAt}`,
-      order,
-      payment,
-    });
+    return this.processPayment(paymentReq, res);
   } catch (error) {
     console.error("Error marking payment received:", error);
     res.status(500).json({ message: "Internal Server Error", error });
@@ -228,22 +476,31 @@ exports.getOrderById = async (req, res) => {
     const { orderId } = req.params;
     const order = await Order.findById(orderId)
       .populate("userId")
-      .populate("assignedEmployee")
-      .populate("items.categoryId");
+      .populate("pickupEmployee")
+      .populate("deliveryEmployee")
+      .populate("items.categoryId")
+      .populate("priceHistory.updatedBy", "fullName email")
+      .populate("pickupAddress")
+      .populate("deliveryAddress");
 
     if (!order) return res.status(404).json({ message: 'Order not found' });
 
-    res.status(200).json({ message: 'Order retrieved successfully', order });
+    const payment = await Payment.findOne({ orderId });
+
+    res.status(200).json({ 
+      message: 'Order retrieved successfully', 
+      order,
+      payment 
+    });
   } catch (error) {
     console.error('Error retrieving order:', error);
     res.status(500).json({ message: 'Internal Server Error', error });
   }
 };
 
-
 exports.getAllOrders = async (req, res) => {
   try {
-    const { page = 1, limit = 10, search = "", categoryId } = req.query;
+    const { page = 1, limit = 10, search = "", categoryId, status } = req.query;
 
     const skip = (page - 1) * limit;
 
@@ -252,6 +509,11 @@ exports.getAllOrders = async (req, res) => {
     if (categoryId) {
       query["items.categoryId"] = categoryId;
     }
+
+    if (status) {
+      query.orderStatus = status;
+    }
+
     const orders = await Order.find(query)
       .populate({
         path: "userId",
@@ -260,7 +522,11 @@ exports.getAllOrders = async (req, res) => {
       .populate("pickupEmployee")
       .populate("deliveryEmployee")
       .populate("items.categoryId")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(parseInt(limit));
+
+    const totalOrders = await Order.countDocuments(query);
 
     let filteredOrders = orders;
     if (search) {
@@ -271,17 +537,15 @@ exports.getAllOrders = async (req, res) => {
       );
     }
 
-    const paginatedOrders = filteredOrders.slice(skip, skip + parseInt(limit));
-
     res.status(200).json({
       success: true,
       message: "Orders retrieved successfully",
       pagination: {
         currentPage: parseInt(page),
-        totalPages: Math.ceil(filteredOrders.length / limit),
-        totalOrders: filteredOrders.length,
+        totalPages: Math.ceil(totalOrders / limit),
+        totalOrders: totalOrders,
       },
-      orders: paginatedOrders,
+      orders: filteredOrders,
     });
 
   } catch (error) {
@@ -290,19 +554,35 @@ exports.getAllOrders = async (req, res) => {
   }
 };
 
-
 exports.getOrdersByUser = async (req, res) => {
   try {
     const { userId } = req.params;
     const orders = await Order.find({ userId })
       .populate("items.categoryId")
-      .populate("assignedEmployee");
+      .populate("pickupEmployee")
+      .populate("deliveryEmployee")
+      .populate("pickupAddress")
+      .populate("deliveryAddress")
+      .sort({ createdAt: -1 });
 
     if (!orders || orders.length === 0) {
       return res.status(404).json({ message: 'No orders found for this user' });
     }
 
-    res.status(200).json({ message: 'Orders retrieved successfully', orders });
+    const ordersWithPayments = await Promise.all(
+      orders.map(async (order) => {
+        const payment = await Payment.findOne({ orderId: order._id });
+        return {
+          ...order.toObject(),
+          payment
+        };
+      })
+    );
+
+    res.status(200).json({ 
+      message: 'Orders retrieved successfully', 
+      orders: ordersWithPayments 
+    });
   } catch (error) {
     console.error('Error retrieving orders by user:', error);
     res.status(500).json({ message: 'Internal Server Error', error });
@@ -312,9 +592,18 @@ exports.getOrdersByUser = async (req, res) => {
 exports.getOrdersByEmployee = async (req, res) => {
   try {
     const { employeeId } = req.params;
-    const orders = await Order.find({ assignedEmployee: employeeId })
+    
+    const orders = await Order.find({
+      $or: [
+        { pickupEmployee: employeeId },
+        { deliveryEmployee: employeeId }
+      ]
+    })
       .populate("userId")
-      .populate("items.categoryId");
+      .populate("items.categoryId")
+      .populate("pickupAddress")
+      .populate("deliveryAddress")
+      .sort({ createdAt: -1 });
 
     if (!orders || orders.length === 0) {
       return res.status(404).json({ message: 'No orders found for this employee' });
@@ -336,7 +625,7 @@ exports.getAllPayments = async (req, res) => {
       paymentStatus,
       startDate,
       endDate,
-      sort = "desc", // 'asc' or 'desc'
+      sort = "desc",
     } = req.query;
 
     const skip = (page - 1) * limit;
@@ -368,7 +657,11 @@ exports.getAllPayments = async (req, res) => {
       })
       .populate({
         path: "orderId",
-        select: "totalAmount orderStatus",
+        select: "totalAmount finalAmount orderStatus items",
+        populate: {
+          path: "items.categoryId",
+          select: "name"
+        }
       })
       .sort({ createdAt: sort === "asc" ? 1 : -1 })
       .skip(parseInt(skip))
@@ -404,7 +697,6 @@ exports.getAllPayments = async (req, res) => {
   }
 };
 
-
 exports.getOrderStats = async (req, res) => {
   try {
     const { date } = req.query;
@@ -424,6 +716,8 @@ exports.getOrderStats = async (req, res) => {
 
     const startOfWeek = new Date(now);
     startOfWeek.setDate(now.getDate() - now.getDay());
+    startOfWeek.setHours(0, 0, 0, 0);
+    
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
     const dailyCount = await Order.countDocuments({
@@ -439,6 +733,22 @@ exports.getOrderStats = async (req, res) => {
     });
 
     const totalOrders = await Order.countDocuments();
+
+    const dailyRevenue = await Payment.aggregate([
+      {
+        $match: {
+          createdAt: { $gte: startOfDay, $lte: endOfDay },
+          paymentStatus: { $in: ['completed', 'partial'] }
+        }
+      },
+      {
+        $group: {
+          _id: null,
+          totalPaid: { $sum: "$paidAmount" },
+          totalDue: { $sum: "$dueAmount" }
+        }
+      }
+    ]);
 
     const pickupCount = await Task.countDocuments({
       taskType: "pickup",
@@ -460,6 +770,8 @@ exports.getOrderStats = async (req, res) => {
         dailyCount,
         weeklyCount,
         monthlyCount,
+        dailyRevenue: dailyRevenue[0]?.totalPaid || 0,
+        dailyDue: dailyRevenue[0]?.totalDue || 0,
         date: date || now.toISOString().split("T")[0],
         totalPickups: pickupCount,
         totalDeliveries: deliveryCount,
@@ -498,11 +810,14 @@ exports.getPaymentSummaryByDate = async (req, res) => {
     const endOfDay = new Date(selectedDate.setHours(23, 59, 59, 999));
 
     const payments = await Payment.find({
-      createdAt: { $gte: startOfDay, $lte: endOfDay },
+      $or: [
+        { createdAt: { $gte: startOfDay, $lte: endOfDay } },
+        { 'payments.paidAt': { $gte: startOfDay, $lte: endOfDay } }
+      ]
     })
       .populate({
         path: "orderId",
-        select: "orderStatus pickupEmployee deliveryEmployee",
+        select: "orderStatus pickupEmployee deliveryEmployee finalAmount",
         populate: [
           { path: "pickupEmployee", select: "fullName" },
           { path: "deliveryEmployee", select: "fullName" },
@@ -520,12 +835,16 @@ exports.getPaymentSummaryByDate = async (req, res) => {
         message: `No payments found for ${date}`,
         date,
         totalPayments: 0,
+        totalCollected: 0,
         payments: [],
       });
     }
 
     const formattedPayments = payments.map((p) => ({
+      paymentId: p._id,
       amount: p.amount,
+      paidAmount: p.paidAmount,
+      dueAmount: p.dueAmount,
       paymentMethod: p.paymentMethod,
       paymentStatus: p.paymentStatus,
       orderStatus: p.orderId?.orderStatus || "N/A",
@@ -534,15 +853,23 @@ exports.getPaymentSummaryByDate = async (req, res) => {
       customerPhone: p.userId?.phoneNumber || "N/A",
       pickupEmployee: p.orderId?.pickupEmployee?.fullName || "Not Assigned",
       deliveryEmployee: p.orderId?.deliveryEmployee?.fullName || "Not Assigned",
+      transactions: p.payments.filter(payment => 
+        new Date(payment.paidAt) >= startOfDay && 
+        new Date(payment.paidAt) <= endOfDay
+      )
     }));
 
-    const totalPayments = payments.reduce((sum, p) => sum + p.amount, 0);
+    const totalCollected = formattedPayments.reduce((sum, p) => {
+      const dailyTransactions = p.transactions.reduce((txnSum, txn) => txnSum + txn.paid, 0);
+      return sum + dailyTransactions;
+    }, 0);
 
     res.status(200).json({
       success: true,
       message: `Payment summary for ${date}`,
       date,
-      totalPayments,
+      totalPayments: payments.length,
+      totalCollected,
       payments: formattedPayments,
     });
   } catch (error) {
@@ -554,7 +881,6 @@ exports.getPaymentSummaryByDate = async (req, res) => {
     });
   }
 };
-
 
 exports.getAllEmployeesTaskSummaryByDate = async (req, res) => {
   try {
@@ -594,7 +920,11 @@ exports.getAllEmployeesTaskSummaryByDate = async (req, res) => {
     })
       .populate({
         path: "orderId",
-        select: "orderStatus totalAmount paymentStatus",
+        select: "orderStatus totalAmount finalAmount paymentStatus userId",
+        populate: {
+          path: "userId",
+          select: "fullName email phoneNumber"
+        }
       })
       .populate({
         path: "pickupAddress",
@@ -621,8 +951,9 @@ exports.getAllEmployeesTaskSummaryByDate = async (req, res) => {
         status: t.status,
         timeSlot: t.timeSlot,
         orderStatus: t.orderId?.orderStatus || "N/A",
-        orderAmount: t.orderId?.totalAmount || 0,
+        orderAmount: t.orderId?.finalAmount || t.orderId?.totalAmount || 0,
         paymentStatus: t.orderId?.paymentStatus || "N/A",
+        customerName: t.orderId?.userId?.fullName || "N/A",
         pickupAddress: t.pickupAddress
           ? `${t.pickupAddress.street}, ${t.pickupAddress.city}, ${t.pickupAddress.state}, ${t.pickupAddress.postalCode}`
           : "N/A",

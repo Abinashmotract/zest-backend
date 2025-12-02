@@ -1,24 +1,11 @@
 const mongoose = require('mongoose');
 
 const cartSchema = new mongoose.Schema({
-    userId: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'User',
-        required: true,
-        unique: true,
-    },
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
     selectedCategories: [
         {
-            categoryId: {
-                type: mongoose.Schema.Types.ObjectId,
-                ref: 'ServiceCategory',
-                required: true,
-            },
-            quantity: {
-                type: Number,
-                required: true,
-                default: 1,
-            },
+            categoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'ServiceCategory', required: true },
+            quantity: { type: Number, required: true, default: 1 },
         },
     ],
 });

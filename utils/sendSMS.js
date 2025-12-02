@@ -6,10 +6,9 @@ const sendSMS = async (to, message) => {
 
     await client.messages.create({
       body: message,
-      from: process.env.TWILIO_PHONE_NUMBER,
+      messagingServiceSid: process.env.TWILIO_MESSAGING_SERVICE_SID,
       to: to.startsWith('+') ? to : `+91${to}`,
     });
-
     console.log('SMS sent successfully');
   } catch (error) {
     console.error('Error sending SMS:', error.message);
