@@ -7,6 +7,22 @@ const sendEmail = require("../utils/sendEmail");
 const sendSMS = require("../utils/sendSMS");
 const crypto = require("crypto");
 const Employee = require("../models/employeeModel")
+const { getSecrets } = require("../utils/awsSecrets");
+
+let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS;
+
+(async () => {
+  try {
+    const secrets = await getSecrets();
+
+    JWT_SECRET = secrets.JWT_SECRET;
+    JWT_REFRESH_SECRET = secrets.JWT_REFRESH_SECRET;
+    EMAIL_USER = secrets.EMAIL_USER;
+    EMAIL_PASS = secrets.EMAIL_PASS;
+  } catch (err) {
+  }
+})();
+
 
 exports.register = async (req, res) => {
   try {
@@ -383,13 +399,13 @@ exports.login = async (req, res) => {
 
     const accessToken = jwt.sign(
       { id: account._id, email: account.email, role },
-      process.env.JWT_SECRET,
+      JWT_SECRET,
       { expiresIn: "7d" }
     );
 
     const refreshToken = jwt.sign(
       { id: account._id, role },
-      process.env.JWT_REFRESH_SECRET,
+      JWT_REFRESH_SECRET,
       { expiresIn: "30d" }
     );
 

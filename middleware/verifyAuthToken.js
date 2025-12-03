@@ -3,6 +3,22 @@ const User = require("../models/userModel");
 const Employee = require("../models/employeeModel");
 
 const AdminId = "YWF5YW5pbmZvdGVjaEBnbWFpbC5jb20=";
+const { getSecrets } = require("../utils/awsSecrets");
+
+let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS;
+
+(async () => {
+  try {
+    const secrets = await getSecrets();
+
+    JWT_SECRET = secrets.JWT_SECRET;
+    JWT_REFRESH_SECRET = secrets.JWT_REFRESH_SECRET;
+    EMAIL_USER = secrets.EMAIL_USER;
+    EMAIL_PASS = secrets.EMAIL_PASS;
+  } catch (err) {
+  }
+})();
+
 
 module.exports = (allowedRoles = []) => {
   return async (req, res, next) => {
@@ -13,13 +29,13 @@ module.exports = (allowedRoles = []) => {
       }
 
       const token = authHeader.split(" ")[1];
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      const decoded = jwt.verify(token, JWT_SECRET);
 
       let role = null;
       let userData = null;
-      if (decoded.userType === "admin" || decoded.email === process.env.ADMIN_EMAIL) {
+      if (decoded.userType === "admin" || decoded.email === ADMIN_EMAIL) {
         role = "admin";
-        userData = { adminId: AdminId, email: process.env.ADMIN_EMAIL };
+        userData = { adminId: AdminId, email: ADMIN_EMAIL };
       }
 
       else if (decoded.role === "employee" && decoded.id) {

@@ -44,8 +44,8 @@ exports.getTasksByEmployee = async (req, res) => {
     const { status } = req.query;
 
     const query = { employeeId };
-
     const validStatuses = ["pending", "in-progress", "completed", "cancelled"];
+
     if (status) {
       if (!validStatuses.includes(status)) {
         return res.status(400).json({
@@ -64,7 +64,12 @@ exports.getTasksByEmployee = async (req, res) => {
           { path: "userId", select: "fullName email phoneNumber" },
           { path: "pickupAddress" },
           { path: "deliveryAddress" },
-        ],
+          {
+            path: "items.categoryId",
+            model: "ServiceCategory",
+            select: "categoryName _id"
+          }
+        ]
       })
       .sort({ scheduledDate: 1, timeSlot: 1, createdAt: -1 });
 
@@ -85,6 +90,7 @@ exports.getTasksByEmployee = async (req, res) => {
     });
   }
 };
+
 
 
 

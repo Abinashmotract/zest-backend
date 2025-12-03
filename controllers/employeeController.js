@@ -7,6 +7,21 @@ const fs = require("fs");
 const generateOTP = require("../utils/generateOTP");
 const sendEmail = require("../utils/sendEmail");
 const sendSMS = require("../utils/sendSMS");
+const { getSecrets } = require("../utils/awsSecrets");
+
+let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS;
+
+(async () => {
+  try {
+    const secrets = await getSecrets();
+
+    JWT_SECRET = secrets.JWT_SECRET;
+    JWT_REFRESH_SECRET = secrets.JWT_REFRESH_SECRET;
+    EMAIL_USER = secrets.EMAIL_USER;
+    EMAIL_PASS = secrets.EMAIL_PASS;
+  } catch (err) {
+  }
+})();
 
 
 exports.registerEmployee = async (req, res) => {
@@ -63,7 +78,7 @@ exports.registerEmployee = async (req, res) => {
             For your security, please <strong>log in and reset your password</strong> immediately after your first login.
           </p>
 
-          <a href="${process.env.ADMIN_PORTAL_URL || "#"}" 
+          <a href="${"http://zestdrycleaners@gmail.com" || "#"}" 
              style="display:inline-block; background-color:#886b1bff; color:white; padding:10px 18px; text-decoration:none; border-radius:6px; margin-top:10px;">
              Go to Employee Portal
           </a>
@@ -274,13 +289,13 @@ exports.loginEmployee = async (req, res) => {
 
     const accessToken = jwt.sign(
       { id: employee._id, email: employee.email, role: "employee" },
-      process.env.JWT_SECRET || "your_jwt_secret",
+      JWT_SECRET || "your_jwt_secret",
       { expiresIn: "1d" }
     );
 
     const refreshToken = jwt.sign(
       { id: employee._id, email: employee.email },
-      process.env.JWT_REFRESH_SECRET || "your_refresh_secret",
+      JWT_REFRESH_SECRET || "your_refresh_secret",
       { expiresIn: "30d" }
     );
 
