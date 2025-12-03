@@ -45,8 +45,7 @@ exports.register = async (req, res) => {
 
     if (!/^[A-Za-z\s]+$/.test(fullName) || fullName.length > 30) {
       return res.status(400).json({
-        message:
-          "Full name must contain only letters/spaces and be under 30 characters.",
+        message: "Full name must contain only letters/spaces and be under 30 characters.",
       });
     }
 
@@ -57,9 +56,9 @@ exports.register = async (req, res) => {
 
     const phoneRegex = /^[0-9]{10}$/;
     if (!phoneRegex.test(phoneNumber)) {
-      return res
-        .status(400)
-        .json({ message: "Phone number must be exactly 10 digits." });
+      return res.status(400).json({
+        message: "Phone number must be exactly 10 digits.",
+      });
     }
 
     const passwordRegex =
@@ -103,12 +102,7 @@ exports.register = async (req, res) => {
     const phoneOtp = generateOTP();
     const expiry = new Date(Date.now() + 15 * 60 * 1000);
 
-    let profileImage = null;
-    if (req.file) {
-      const protocol = req.protocol;
-      const host = req.get("host");
-      profileImage = `${protocol}://${host}/uploads/${req.file.filename}`;
-    }
+    const profileImage = req.fileUrl || null;
 
     const user = await User.create({
       fullName,
@@ -125,7 +119,7 @@ exports.register = async (req, res) => {
     await Address.create({
       userId: user._id,
       addressType: addressType || "Home",
-      currentAddress: location, 
+      currentAddress: location,
       zipCode,
       houseNumber,
       streetName,
@@ -143,6 +137,7 @@ exports.register = async (req, res) => {
       message: "User registered successfully. OTPs sent to email and mobile.",
       userId: user._id,
     });
+
   } catch (err) {
     console.error("Register Error:", err);
     res.status(500).json({ message: "Server Error" });
@@ -175,10 +170,8 @@ exports.updateProfile = async (req, res) => {
       user.fullName = fullName.trim();
     }
 
-    if (req.file) {
-      const protocol = req.protocol;
-      const host = req.get("host");
-      user.profileImage = `${protocol}://${host}/uploads/${req.file.filename}`;
+    if (req.fileUrl) {
+      user.profileImage = req.fileUrl;
     }
 
     await user.save();
@@ -204,6 +197,7 @@ exports.updateProfile = async (req, res) => {
     });
   }
 };
+
 
 exports.updateStatus = async (req, res) => {
   try {
@@ -481,7 +475,7 @@ exports.logout = async (req, res) => {
         });
       }
 
-      employee.refreshToken = null;  // employee stores both
+      employee.refreshToken = null;
       employee.accessToken = null;
       await employee.save();
 

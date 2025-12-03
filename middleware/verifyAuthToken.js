@@ -15,6 +15,7 @@ let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS;
     JWT_REFRESH_SECRET = secrets.JWT_REFRESH_SECRET;
     EMAIL_USER = secrets.EMAIL_USER;
     EMAIL_PASS = secrets.EMAIL_PASS;
+    ADMIN_EMAIL = secrets.ADMIN_EMAIL;
   } catch (err) {
   }
 })();

@@ -5,12 +5,7 @@ exports.createServiceCategory = async (req, res) => {
   try {
     const { categoryName, description, pricePerPiece, estimatedDeliveryTime } = req.body;
 
-    let profileImage = null;
-    if (req.file) {
-      const protocol = req.protocol; 
-      const host = req.get("host"); 
-      profileImage = `${protocol}://${host}/uploads/${req.file.filename}`;
-    }
+    const profileImage = req.fileUrl || null;
 
     const newCategory = await serviceCategory.create({
       categoryName,
@@ -71,17 +66,8 @@ exports.updateServiceCategory = async (req, res) => {
       return res.status(404).json({ message: "Service Category not found" });
     }
 
-    if (req.file) {
-      const protocol = req.protocol;
-      const host = req.get("host");
-      updates.profileImage = `${protocol}://${host}/uploads/${req.file.filename}`;
-
-      if (category.profileImage) {
-        const oldImagePath = category.profileImage.replace(/^https?:\/\/[^/]+\/uploads\//, "uploads/");
-        if (fs.existsSync(oldImagePath)) {
-          fs.unlinkSync(oldImagePath);
-        }
-      }
+    if (req.fileUrl) {
+      updates.profileImage = req.fileUrl;
     }
 
     const updatedCategory = await serviceCategory.findByIdAndUpdate(id, updates, { new: true });
@@ -95,6 +81,7 @@ exports.updateServiceCategory = async (req, res) => {
     res.status(500).json({ message: "Server Error" });
   }
 };
+
 
 exports.getServiceCategoryById = async (req, res) => {
     try {

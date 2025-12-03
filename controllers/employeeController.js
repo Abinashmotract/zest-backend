@@ -35,7 +35,10 @@ exports.registerEmployee = async (req, res) => {
       });
     }
 
-    const existing = await Employee.findOne({ $or: [{ email }, { phoneNumber }] });
+    const existing = await Employee.findOne({ 
+      $or: [{ email }, { phoneNumber }] 
+    });
+
     if (existing) {
       return res.status(400).json({
         success: false,
@@ -46,10 +49,8 @@ exports.registerEmployee = async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     let profileImage = null;
-    if (req.file) {
-      const protocol = req.protocol;
-      const host = req.get("host");
-      profileImage = `${protocol}://${host}/uploads/${req.file.filename}`;
+    if (req.fileUrl) {
+      profileImage = req.fileUrl;   // <-- S3 URL saved
     }
 
     const newEmployee = await Employee.create({
@@ -77,14 +78,6 @@ exports.registerEmployee = async (req, res) => {
           <p style="color:#555;">
             For your security, please <strong>log in and reset your password</strong> immediately after your first login.
           </p>
-
-          <a href="${"http://zestdrycleaners@gmail.com" || "#"}" 
-             style="display:inline-block; background-color:#886b1bff; color:white; padding:10px 18px; text-decoration:none; border-radius:6px; margin-top:10px;">
-             Go to Employee Portal
-          </a>
-
-          <hr style="margin: 20px 0; border: none; border-top: 1px solid #eee;">
-          <p style="font-size: 12px; color: #888;">Zest Dry Cleaners • Employee Portal</p>
         </div>
       </div>
     `;
@@ -109,10 +102,12 @@ exports.registerEmployee = async (req, res) => {
   }
 };
 
+
 exports.editEmployee = async (req, res) => {
   try {
     const { id } = req.params;
     const updates = { ...req.body };
+
     const employee = await Employee.findById(id);
     if (!employee) {
       return res.status(404).json({ message: "Employee not found" });
@@ -122,17 +117,8 @@ exports.editEmployee = async (req, res) => {
       updates.password = await bcrypt.hash(updates.password, 10);
     }
 
-    if (req.file) {
-      const protocol = req.protocol;
-      const host = req.get("host");
-      updates.profileImage = `${protocol}://${host}/uploads/${req.file.filename}`;
-
-      if (employee.profileImage) {
-        const oldImagePath = employee.profileImage.replace(/^https?:\/\/[^/]+\/uploads\//, "uploads/");
-        if (fs.existsSync(oldImagePath)) {
-          fs.unlinkSync(oldImagePath);
-        }
-      }
+    if (req.fileUrl) {
+      updates.profileImage = req.fileUrl;  
     }
 
     const updated = await Employee.findByIdAndUpdate(id, updates, { new: true });
@@ -141,11 +127,13 @@ exports.editEmployee = async (req, res) => {
       message: "Employee updated successfully",
       employee: updated,
     });
+
   } catch (err) {
     console.error("Edit Employee Error:", err);
     res.status(500).json({ message: "Server Error" });
   }
 };
+
 
 
 exports.deleteEmployee = async (req, res) => {

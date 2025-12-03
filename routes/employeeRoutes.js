@@ -14,10 +14,10 @@ const {
     updateEmployeeStatus
 } = require("../controllers/employeeController");
 const verifyToken = require("../middleware/verifyAuthToken");
-const upload = require('../middleware/upload');
+const { upload, uploadToS3 } = require('../middleware/upload');
 
-router.post("/register", verifyToken(['admin']), upload.single('profileImage'), registerEmployee);
-router.put("/update/:id", verifyToken(['admin']), upload.single('profileImage'), editEmployee);
+router.post("/register", verifyToken(['admin']), upload.single('profileImage'), uploadToS3, registerEmployee);
+router.put("/update/:id", verifyToken(['admin']), upload.single('profileImage'), uploadToS3, editEmployee);
 router.delete("/delete/:id", verifyToken(['admin']), deleteEmployee);
 router.get("/getAll", verifyToken(['admin']), getAllEmployees);
 router.post("/login", loginEmployee);
