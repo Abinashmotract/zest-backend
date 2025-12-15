@@ -20,7 +20,7 @@ const orderSchema = new mongoose.Schema({
     {
       previousAmount: Number,
       updatedAmount: Number,
-      updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin' },
+      updatedBy: { type: mongoose.Schema.Types.ObjectId },
       updatedAt: { type: Date, default: Date.now },
     },
   ],

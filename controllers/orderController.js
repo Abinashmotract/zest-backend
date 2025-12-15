@@ -8,6 +8,7 @@ const sendInvoiceEmail = require("../utils/sendInvoiceEmail");
 const path = require("path");
 const { getSecrets } = require("../utils/awsSecrets");
 
+
 let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS;
 
 (async () => {
