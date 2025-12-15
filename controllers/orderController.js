@@ -491,29 +491,40 @@ exports.updateOrderStatus = async (req, res) => {
 exports.getOrderById = async (req, res) => {
   try {
     const { orderId } = req.params;
+
     const order = await Order.findById(orderId)
-      .populate("userId")
+      .populate({
+        path: "userId",
+        select: "-password -refreshToken -emailOtp -phoneOtp -tokenExpiry -isVerified -isPhoneVerified -isEmailVerified -phoneOtpExpiresAt -emailOtpExpiresAt"
+      })
       .populate("pickupEmployee")
       .populate("deliveryEmployee")
       .populate("items.categoryId")
-      .populate("priceHistory.updatedBy", "fullName email")
+      .populate({
+        path: "priceHistory.updatedBy",
+        select: "fullName email"
+      })
       .populate("pickupAddress")
       .populate("deliveryAddress");
 
-    if (!order) return res.status(404).json({ message: 'Order not found' });
+    if (!order) {
+      return res.status(404).json({ message: "Order not found" });
+    }
 
-    const payment = await Payment.findOne({ orderId });
-
-    res.status(200).json({ 
-      message: 'Order retrieved successfully', 
-      order,
-      payment 
+    res.status(200).json({
+      message: "Order retrieved successfully",
+      order
     });
+
   } catch (error) {
-    console.error('Error retrieving order:', error);
-    res.status(500).json({ message: 'Internal Server Error', error });
+    console.error("Error retrieving order:", error);
+    res.status(500).json({
+      message: "Internal Server Error",
+      error: error.message
+    });
   }
 };
+
 
 exports.getAllOrders = async (req, res) => {
   try {
