@@ -106,22 +106,37 @@ exports.registerEmployee = async (req, res) => {
 exports.editEmployee = async (req, res) => {
   try {
     const { id } = req.params;
-    const updates = { ...req.body };
 
     const employee = await Employee.findById(id);
     if (!employee) {
       return res.status(404).json({ message: "Employee not found" });
     }
 
+    const PROTECTED_FIELDS = [
+      "_id",
+      "refreshToken",
+      "__v",
+      "createdAt",
+      "updatedAt"
+    ];
+
+    const updates = { ...req.body };
+
+    PROTECTED_FIELDS.forEach(field => delete updates[field]);
+
     if (updates.password) {
       updates.password = await bcrypt.hash(updates.password, 10);
     }
 
     if (req.fileUrl) {
-      updates.profileImage = req.fileUrl;  
+      updates.profileImage = req.fileUrl;
     }
 
-    const updated = await Employee.findByIdAndUpdate(id, updates, { new: true });
+    const updated = await Employee.findByIdAndUpdate(
+      id,
+      { $set: updates },
+      { new: true, runValidators: true }
+    );
 
     res.status(200).json({
       message: "Employee updated successfully",
