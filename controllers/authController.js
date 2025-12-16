@@ -146,7 +146,7 @@ exports.register = async (req, res) => {
 
 exports.updateProfile = async (req, res) => {
   try {
-    const { userId } = req.params; 
+    const { userId } = req.params;
     const { fullName } = req.body;
 
     const user = await User.findById(userId);
@@ -322,46 +322,26 @@ exports.login = async (req, res) => {
       return res.status(404).json({ message: "Account not found" });
     }
 
-    if (
-      (role === "user" && account.userStatus === "inactive") ||
-      (role === "employee" && account.employeeStatus === "inactive")
-    ) {
-      return res.status(403).json({
-        message: "Account is inactive. Contact support.",
-      });
-    }
-    const isMatch = await bcrypt.compare(password, account.password);
-    if (!isMatch) {
-      return res.status(401).json({ message: "Invalid credentials" });
-    }
-
     if (role === "user" && !account.isVerified) {
-      let pending = [];
+      const otp = generateOTP();
       const expiry = new Date(Date.now() + 15 * 60 * 1000);
 
-      if (!account.isEmailVerified) {
-        const emailOtp = generateOTP();
-        account.emailOtp = emailOtp;
-        account.emailOtpExpiresAt = expiry;
-        await sendEmail(account.email, "Email Verification", `Your OTP is ${emailOtp}`);
-        pending.push("email");
-      }
+      account.phoneOtp = otp;
+      account.phoneOtpExpiresAt = expiry;
 
-      if (!account.isPhoneVerified) {
-        const phoneOtp = generateOTP();
-        account.phoneOtp = phoneOtp;
-        account.phoneOtpExpiresAt = expiry;
-        await sendSMS(account.phoneNumber, `Your OTP is ${phoneOtp}`);
-        pending.push("phone");
-      }
+      await sendSMS(
+        account.phoneNumber,
+        `Your verification OTP is ${otp}`
+      );
 
       await account.save();
 
       return res.status(403).json({
-        message: `Account not verified. OTP sent to: ${pending.join(" & ")}`,
-        pendingVerification: pending,
+        message: "Account not verified. OTP sent to registered mobile number.",
+        pendingVerification: ["phone"],
       });
     }
+
 
     if (role === "user" && longitude && latitude) {
       const parsedLon = parseFloat(longitude);
@@ -430,15 +410,15 @@ exports.login = async (req, res) => {
 
 exports.logout = async (req, res) => {
   try {
-    const role = req.role;        
-    const account = req.user; 
+    const role = req.role;
+    const account = req.user;
     if (!role || !account) {
       return res.status(400).json({
         success: false,
         message: "Invalid request. User not authenticated.",
       });
     }
-    
+
     if (role === "admin") {
       return res.status(200).json({
         success: true,
@@ -456,7 +436,7 @@ exports.logout = async (req, res) => {
         });
       }
 
-      user.refreshToken = null;  
+      user.refreshToken = null;
       await user.save();
 
       return res.status(200).json({
