@@ -9,7 +9,7 @@ const crypto = require("crypto");
 const Employee = require("../models/employeeModel")
 const { getSecrets } = require("../utils/awsSecrets");
 
-let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS;
+let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS,TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_MESSAGING_SERVICE_SID  ;
 
 (async () => {
   try {
@@ -19,6 +19,9 @@ let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS;
     JWT_REFRESH_SECRET = secrets.JWT_REFRESH_SECRET;
     EMAIL_USER = secrets.EMAIL_USER;
     EMAIL_PASS = secrets.EMAIL_PASS;
+    TWILIO_ACCOUNT_SID = secrets.TWILIO_ACCOUNT_SID;
+    TWILIO_AUTH_TOKEN = secrets.TWILIO_AUTH_TOKEN;
+    TWILIO_MESSAGING_SERVICE_SID = secrets.TWILIO_MESSAGING_SERVICE_SID;
   } catch (err) {
   }
 })();
@@ -338,6 +341,7 @@ exports.login = async (req, res) => {
 
       return res.status(403).json({
         message: "Account not verified. OTP sent to registered mobile number.",
+        phoneNumber: account.phoneNumber,
         pendingVerification: ["phone"],
       });
     }
