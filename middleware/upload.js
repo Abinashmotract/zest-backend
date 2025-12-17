@@ -6,7 +6,7 @@ let AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, S3_BUCKET;
 
 (async () => {
   try {
-    const client = new SecretsManagerClient({ region: "us-east-1" });
+    const client = new SecretsManagerClient({ region: "eu-north-1" });
     const command = new GetSecretValueCommand({ SecretId: "zest-secrets" });
     const secretData = await client.send(command);
 
@@ -14,8 +14,8 @@ let AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, S3_BUCKET;
 
     AWS_ACCESS_KEY_ID = secrets.AWS_ACCESS_KEY_ID;
     AWS_SECRET_ACCESS_KEY = secrets.AWS_SECRET_ACCESS_KEY;
-    AWS_REGION = secrets.AWS_REGION || "us-east-1";
-    S3_BUCKET = secrets.S3_BUCKET || "invoice-bucket-rtyu";
+    AWS_REGION = secrets.AWS_REGION || "eu-north-1";
+    S3_BUCKET = secrets.S3_BUCKET || "zest-bucket-efgnm";
 
     console.log("AWS Secrets Loaded for Upload");
   } catch (error) {

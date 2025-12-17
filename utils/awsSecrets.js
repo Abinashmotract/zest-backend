@@ -2,7 +2,7 @@ const { SecretsManagerClient, GetSecretValueCommand } = require("@aws-sdk/client
 
 const getSecrets = async () => {
   const client = new SecretsManagerClient({
-    region: "us-east-1"
+    region: "eu-north-1"
   });
 
   try {
