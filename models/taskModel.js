@@ -10,6 +10,7 @@ scheduledDate: { type: Date, required: true },
 timeSlot: { type: String, required: true },
 status: { type: String, enum: ['pending', 'in-progress', 'completed', 'cancelled'], default: 'pending' },
 notes: { type: String },
+
 }, { timestamps: true });
 
 module.exports = mongoose.model("Task", taskSchema);
