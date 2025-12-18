@@ -133,11 +133,11 @@ exports.register = async (req, res) => {
       isDefault: true,
     });
 
-    await sendEmail(email, "Email Verification", `Your email OTP is ${emailOtp}`);
+    // await sendEmail(email, "Email Verification", `Your email OTP is ${emailOtp}`);
     await sendSMS(phoneNumber, `Your mobile OTP is ${phoneOtp}`);
 
     res.status(201).json({
-      message: "User registered successfully. OTPs sent to email and mobile.",
+      message: "User registered successfully. OTPs sent to mobile.",
       userId: user._id,
     });
 
