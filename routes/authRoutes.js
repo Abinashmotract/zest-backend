@@ -9,6 +9,7 @@ router.post('/register', upload.single('profileImage'), uploadToS3, auth.registe
 router.post('/verify-otp', auth.verifyOtp);
 router.post('/resend-otp', auth.resendOtp);
 router.post('/login', auth.login);
+router.post('/google-login', auth.googleLogin);
 router.put('/editProfile/:userId', upload.single('profileImage'), uploadToS3, verifyToken(['user']), auth.updateProfile);
 router.put('/updateStatus/:userId', verifyToken(['admin']), auth.updateStatus);
 router.put('/updateUserPassword/:userId', verifyToken(['user']), auth.updateUserPassword);
