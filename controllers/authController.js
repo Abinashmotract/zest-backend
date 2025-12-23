@@ -325,6 +325,19 @@ exports.login = async (req, res) => {
       return res.status(404).json({ message: "Account not found" });
     }
 
+    // Check if account is suspended/inactive
+    if (role === "user" && account.userStatus !== "active") {
+      return res.status(403).json({ 
+        message: "Your account has been suspended. Please contact support for assistance." 
+      });
+    }
+
+    if (role === "employee" && account.employeeStatus !== "active") {
+      return res.status(403).json({ 
+        message: "Your account has been suspended. Please contact support for assistance." 
+      });
+    }
+
     if (role === "user" && !account.isVerified) {
       const otp = generateOTP();
       const expiry = new Date(Date.now() + 15 * 60 * 1000);
@@ -491,6 +504,13 @@ exports.googleLogin = async (req, res) => {
         await account.save();
       }
 
+      // Check if account is suspended/inactive
+      if (account.userStatus !== "active") {
+        return res.status(403).json({ 
+          message: "Your account has been suspended. Please contact support for assistance." 
+        });
+      }
+
       // Check if user is verified
       if (!account.isVerified) {
         const otp = generateOTP();
@@ -529,6 +549,13 @@ exports.googleLogin = async (req, res) => {
       if (!account) {
         return res.status(404).json({
           message: "Employee account not found. Please contact administrator.",
+        });
+      }
+
+      // Check if account is suspended/inactive
+      if (account.employeeStatus !== "active") {
+        return res.status(403).json({ 
+          message: "Your account has been suspended. Please contact support for assistance." 
         });
       }
 
