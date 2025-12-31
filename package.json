@@ -1,7 +1,7 @@
 {
   "dependencies": {
     "@aws-sdk/client-s3": "^3.919.0",
-    "@aws-sdk/client-secrets-manager": "^3.943.0",
+    "@aws-sdk/client-secrets-manager": "^3.958.0",
     "@vonage/server-sdk": "^3.25.1",
     "bcrypt": "^6.0.0",
     "bcryptjs": "^3.0.2",
@@ -10,6 +10,7 @@
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
     "express-validator": "^7.3.0",
+    "firebase-admin": "^13.6.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.19.2",
     "multer": "^2.0.2",
