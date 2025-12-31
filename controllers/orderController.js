@@ -23,61 +23,100 @@ let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS;
   }
 })();
 
-
 exports.bookPickup = async (req, res) => {
   try {
-    const { userId, pickupAddressId, deliveryAddressId, scheduledPickupDate, scheduledPickupTimeSlot } = req.body;
+    const {
+      userId,
+      pickupAddressId,
+      deliveryAddressId,
+      scheduledPickupDate,
+      scheduledPickupTimeSlot
+    } = req.body;
 
-    const cart = await Cart.findOne({ userId }).populate('selectedCategories.categoryId');
+    const cart = await Cart.findOne({ userId }).populate(
+      "selectedCategories.categoryId"
+    );
+
     if (!cart || cart.selectedCategories.length === 0) {
-      return res.status(400).json({ message: 'Cart is empty' });
+      return res.status(400).json({ message: "Cart is empty" });
     }
 
-    const items = cart.selectedCategories.map(item => ({
+    const items = cart.selectedCategories.map((item) => ({
       categoryId: item.categoryId._id,
       quantity: item.quantity,
       pricePerPiece: item.categoryId.pricePerPiece,
       totalPrice: item.categoryId.pricePerPiece * item.quantity,
     }));
 
-    const totalAmount = items.reduce((sum, item) => sum + item.totalPrice, 0);
+    const totalAmount = items.reduce(
+      (sum, item) => sum + item.totalPrice,
+      0
+    );
+
+    let finalAmount = totalAmount;
+    let discountAmount = 0;
+    let appliedCoupon = null;
+
+    if (cart.appliedCoupon && cart.discountAmount > 0) {
+      discountAmount = cart.discountAmount;
+      finalAmount = Math.max(totalAmount - discountAmount, 0);
+      appliedCoupon = cart.appliedCoupon;
+    }
 
     const order = await Order.create({
       userId,
       items,
       totalAmount,
-      finalAmount: totalAmount,
+      finalAmount,
       pickupAddress: pickupAddressId,
       deliveryAddress: deliveryAddressId,
       scheduledPickupDate,
       scheduledPickupTimeSlot,
-      paymentMethod: 'cash-on-delivery',
-      paymentStatus: 'pending',
-      orderStatus: 'pickup-scheduled',
+      paymentMethod: "cash-on-delivery",
+      paymentStatus: "pending",
+      orderStatus: "pickup-scheduled",
     });
 
     await Payment.create({
       userId,
       orderId: order._id,
-      amount: totalAmount,
+      amount: finalAmount,
       paidAmount: 0,
-      dueAmount: totalAmount,
-      paymentMethod: 'cash-on-delivery',
-      paymentStatus: 'pending',
+      dueAmount: finalAmount,
+      paymentMethod: "cash-on-delivery",
+      paymentStatus: "pending",
       invoiceNumber: `TEMP-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
     });
 
-    await Cart.findOneAndUpdate({ userId }, { selectedCategories: [] });
+    if (appliedCoupon) {
+      await Coupon.findByIdAndUpdate(appliedCoupon, {
+        $addToSet: { usedBy: userId },
+        $inc: { usageCount: 1 }
+      });
+    }
+
+    await Cart.findOneAndUpdate(
+      { userId },
+      {
+        selectedCategories: [],
+        appliedCoupon: null,
+        discountAmount: 0
+      }
+    );
 
     return res.status(201).json({
-      message: 'Pickup booked successfully',
+      message: "Pickup booked successfully",
       order,
     });
   } catch (error) {
-    console.error('Error booking pickup:', error);
-    res.status(500).json({ message: 'Internal Server Error', error });
+    console.error("Error booking pickup:", error);
+    res.status(500).json({
+      message: "Internal Server Error",
+      error,
+    });
   }
 };
+
 
 exports.updateOrderPricing = async (req, res) => {
   try {

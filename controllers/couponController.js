@@ -91,59 +91,50 @@ exports.getAllCoupons = async (req, res) => {
 
 exports.applyCoupon = async (req, res) => {
   try {
-    const { couponCode, price } = req.body;
-    const userId = req.user._id; 
+    const { couponCode } = req.body;
+    const userId = req.user._id;
 
-    if (!mongoose.Types.ObjectId.isValid(userId)) {
-      return res.status(400).json({ message: "Invalid user" });
-    }
-
-    if (!price || price <= 0) {
-      return res.status(400).json({ message: "Valid price is required" });
+    const cart = await Cart.findOne({ userId }).populate("selectedCategories.categoryId");
+    if (!cart || cart.selectedCategories.length === 0) {
+      return res.status(400).json({ message: "Cart is empty" });
     }
 
     const coupon = await Coupon.findOne({ couponCode });
-
     if (!coupon) {
       return res.status(404).json({ message: "Invalid coupon code" });
     }
 
     const now = new Date();
-
-    if (
-      !coupon.isActive ||
-      coupon.validFrom > now ||
-      coupon.validTill < now
-    ) {
-      return res.status(400).json({ message: "Coupon is expired or inactive" });
-    }
-
-    if (coupon.usageCount >= coupon.usageLimit) {
-      return res.status(400).json({ message: "Coupon usage limit exceeded" });
+    if (!coupon.isActive || coupon.validFrom > now || coupon.validTill < now) {
+      return res.status(400).json({ message: "Coupon expired or inactive" });
     }
 
     if (coupon.usedBy.includes(userId)) {
       return res.status(400).json({ message: "Coupon already used by you" });
     }
 
-    const discountAmount = (price * coupon.percentageOff) / 100;
-    const discountedPrice = Math.max(price - discountAmount, 0);
+    const totalAmount = cart.selectedCategories.reduce(
+      (sum, item) => sum + item.categoryId.pricePerPiece * item.quantity,
+      0
+    );
 
-    coupon.usedBy.push(userId);
-    coupon.usageCount += 1;
-    await coupon.save();
+    const discountAmount = (totalAmount * coupon.percentageOff) / 100;
+
+    cart.appliedCoupon = coupon._id;
+    cart.discountAmount = discountAmount;
+    await cart.save();
 
     res.json({
       message: "Coupon applied successfully",
-      originalPrice: price,
-      discountPercentage: coupon.percentageOff,
+      totalAmount,
       discountAmount,
-      discountedPrice
+      finalAmount: totalAmount - discountAmount
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
+
 
 exports.getAvailableCoupons = async (req, res) => {
   try {
