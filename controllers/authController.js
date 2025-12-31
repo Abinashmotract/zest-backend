@@ -8,13 +8,13 @@ const sendSMS = require("../utils/sendSMS");
 const crypto = require("crypto");
 const Employee = require("../models/employeeModel")
 const { getSecrets } = require("../utils/awsSecrets");
+const https = require("https");
 
 let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS,TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_MESSAGING_SERVICE_SID  ;
 
 (async () => {
   try {
     const secrets = await getSecrets();
-
     JWT_SECRET = secrets.JWT_SECRET;
     JWT_REFRESH_SECRET = secrets.JWT_REFRESH_SECRET;
     EMAIL_USER = secrets.EMAIL_USER;
@@ -325,6 +325,19 @@ exports.login = async (req, res) => {
       return res.status(404).json({ message: "Account not found" });
     }
 
+    // Check if account is suspended/inactive
+    if (role === "user" && account.userStatus !== "active") {
+      return res.status(403).json({ 
+        message: "Your account has been suspended. Please contact support for assistance." 
+      });
+    }
+
+    if (role === "employee" && account.employeeStatus !== "active") {
+      return res.status(403).json({ 
+        message: "Your account has been suspended. Please contact support for assistance." 
+      });
+    }
+
     if (role === "user" && !account.isVerified) {
       const otp = generateOTP();
       const expiry = new Date(Date.now() + 15 * 60 * 1000);
@@ -411,6 +424,219 @@ exports.login = async (req, res) => {
   }
 };
 
+// Helper function to verify Google token and get user info
+const verifyGoogleToken = (token) => {
+  return new Promise((resolve, reject) => {
+    const url = `https://www.googleapis.com/oauth2/v1/userinfo?access_token=${token}`;
+    
+    https.get(url, (res) => {
+      let data = '';
+      
+      res.on('data', (chunk) => {
+        data += chunk;
+      });
+      
+      res.on('end', () => {
+        if (res.statusCode === 200) {
+          try {
+            const userInfo = JSON.parse(data);
+            resolve(userInfo);
+          } catch (err) {
+            reject(new Error('Failed to parse Google user info'));
+          }
+        } else {
+          try {
+            const error = JSON.parse(data);
+            reject(new Error(error.error?.message || 'Invalid Google token'));
+          } catch (err) {
+            reject(new Error('Invalid Google token'));
+          }
+        }
+      });
+    }).on('error', (err) => {
+      reject(new Error('Failed to verify Google token'));
+    });
+  });
+};
+
+exports.googleLogin = async (req, res) => {
+  try {
+    const { googleToken, role, longitude, latitude } = req.body;
+
+    if (!googleToken || !role) {
+      return res.status(400).json({
+        message: "Google token and role are required",
+      });
+    }
+    let googleUser;
+    try {
+      googleUser = await verifyGoogleToken(googleToken);
+    } catch (err) {
+      return res.status(401).json({
+        message: "Invalid Google token. Please try again.",
+      });
+    }
+
+    if (!googleUser.email) {
+      return res.status(400).json({
+        message: "Email not provided by Google",
+      });
+    }
+    let account;
+    if (role === "user") {
+      // Check if user exists
+      account = await User.findOne({ email: googleUser.email });
+
+      if (!account) {
+        // For new Google users, we need phone number to create account
+        // Return error asking user to sign up with email/password first or provide phone number
+        return res.status(400).json({
+          message: "Account not found. Please sign up with email and password first, or contact support to link your Google account.",
+        });
+      } else {
+        // User exists, update profile image if available
+        if (googleUser.picture && !account.profileImage) {
+          account.profileImage = googleUser.picture;
+        }
+        if (googleUser.name && !account.fullName) {
+          account.fullName = googleUser.name;
+        }
+        await account.save();
+      }
+
+      // Check if account is suspended/inactive
+      if (account.userStatus !== "active") {
+        return res.status(403).json({ 
+          message: "Your account has been suspended. Please contact support for assistance." 
+        });
+      }
+
+      // Check if user is verified
+      if (!account.isVerified) {
+        const otp = generateOTP();
+        const expiry = new Date(Date.now() + 15 * 60 * 1000);
+
+        account.phoneOtp = otp;
+        account.phoneOtpExpiresAt = expiry;
+
+        if (account.phoneNumber) {
+          await sendSMS(
+            account.phoneNumber,
+            `Your verification OTP is ${otp}`
+          );
+        }
+
+        await account.save();
+
+        return res.status(403).json({
+          message: "Account not verified. OTP sent to registered mobile number.",
+          phoneNumber: account.phoneNumber,
+          pendingVerification: ["phone"],
+          user: {
+            id: account._id,
+            fullName: account.fullName,
+            email: account.email,
+            phoneNumber: account.phoneNumber,
+            profileImage: account.profileImage,
+            isVerified: false,
+          },
+        });
+      }
+
+    } else if (role === "employee") {
+      account = await Employee.findOne({ email: googleUser.email });
+
+      if (!account) {
+        return res.status(404).json({
+          message: "Employee account not found. Please contact administrator.",
+        });
+      }
+
+      // Check if account is suspended/inactive
+      if (account.employeeStatus !== "active") {
+        return res.status(403).json({ 
+          message: "Your account has been suspended. Please contact support for assistance." 
+        });
+      }
+
+      // Update profile image if available
+      if (googleUser.picture && !account.profileImage) {
+        account.profileImage = googleUser.picture;
+      }
+      if (googleUser.name && !account.fullName) {
+        account.fullName = googleUser.name;
+      }
+      await account.save();
+    } else {
+      return res.status(400).json({ message: "Invalid role" });
+    }
+
+    // Update location if provided (for users only)
+    if (role === "user" && longitude && latitude) {
+      const parsedLon = parseFloat(longitude);
+      const parsedLat = parseFloat(latitude);
+
+      if (!isNaN(parsedLon) && !isNaN(parsedLat)) {
+        let initialAddress = await Address.findOne({ userId: account._id })
+          .sort({ createdAt: 1 });
+
+        if (initialAddress) {
+          initialAddress.currentAddress = {
+            type: "Point",
+            coordinates: [parsedLon, parsedLat],
+          };
+          await initialAddress.save();
+        } else {
+          await Address.create({
+            userId: account._id,
+            isDefault: true,
+            addressType: "Home",
+            currentAddress: {
+              type: "Point",
+              coordinates: [parsedLon, parsedLat],
+            },
+          });
+        }
+      }
+    }
+
+    // Generate JWT tokens
+    const accessToken = jwt.sign(
+      { id: account._id, email: account.email, role },
+      JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+
+    const refreshToken = jwt.sign(
+      { id: account._id, role },
+      JWT_REFRESH_SECRET,
+      { expiresIn: "30d" }
+    );
+
+    account.refreshToken = refreshToken;
+    await account.save();
+
+    res.status(200).json({
+      message: "Google login successful",
+      role,
+      user: {
+        id: account._id,
+        fullName: account.fullName,
+        email: account.email,
+        phoneNumber: account.phoneNumber,
+        position: role === "employee" ? account.position : undefined,
+        profileImage: account.profileImage,
+        isVerified: role === "user" ? account.isVerified : true,
+      },
+      accessToken,
+      refreshToken,
+    });
+  } catch (err) {
+    console.error("Google Login Error:", err);
+    res.status(500).json({ message: "Server Error" });
+  }
+};
+
 
 exports.logout = async (req, res) => {
   try {
@@ -482,8 +708,6 @@ exports.logout = async (req, res) => {
     });
   }
 };
-
-
 
 exports.updateUserPassword = async (req, res) => {
   try {
@@ -592,7 +816,6 @@ exports.forgotPassword = async (req, res) => {
     });
   }
 };
-
 
 exports.resetPassword = async (req, res) => {
   try {

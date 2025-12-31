@@ -7,6 +7,6 @@ const {
 } = require('../controllers/staticContentController');
 
 router.post('/upsert', verifyToken(['admin']), upsertStaticContent);
-router.get('/get/:section', verifyToken(['admin', 'user','employee']), getStaticContent);
-
+router.get('/get/:section', getStaticContent);
+// verifyToken(['admin', 'user','employee']),
 module.exports = router;
