@@ -73,9 +73,16 @@ exports.deleteCoupon = async (req, res) => {
   }
 };
 
+
 exports.getAllCoupons = async (req, res) => {
   try {
-    const coupons = await Coupon.find().sort({ createdAt: -1 });
+    const coupons = await Coupon.find()
+      .populate({
+        path: "usedBy",
+        select: "fullName email"
+      })
+      .sort({ createdAt: -1 });
+
     res.json({ coupons });
   } catch (error) {
     res.status(500).json({ message: error.message });
