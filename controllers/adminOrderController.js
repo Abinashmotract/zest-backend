@@ -7,6 +7,7 @@ const Address = require("../models/addressModel");
 const ServiceCategory = require("../models/serviceCategoryModel");
 const sendEmail = require("../utils/sendEmail");
 const { sendUserNotification } = require("../utils/notificationService");
+const { sendAdminNotification } = require("../utils/adminNotificationService")
 
 
 const generateAutoPassword = (fullName, phoneNumber) => {
@@ -277,9 +278,14 @@ exports.createOfflineOrder = async (req, res) => {
     await sendUserNotification({
       receiverId: user._id,
       title: "Order Placed Successfully",
-      body: `Your order #${order[0]._id} has been placed offline and is currently in process.`,
+      body: `Your order #${order._id} has been placed offline and is currently in process.`,
       notificationType: "ORDER_CREATED",
     });
+    await sendAdminNotification({
+        title: "Order Placed Successfully",
+        body: `You have created an offline order #${order._id}.`,
+        notificationType: "ORDER_CREATED",
+      });
 
     return res.status(201).json({
       success: true,

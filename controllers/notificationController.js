@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Notification = require("../models/notificationModel");
 const DeviceToken = require("../models/deviceTokenModel");
 const admin = require("../config/firebaseConfig");
+const AdminNotification = require("../models/adminNotificationModel")
 
 exports.sendNotification = async (req, res) => {
   try {
@@ -90,6 +91,46 @@ exports.getNotificationsByReceiver = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Internal Server Error"
+    });
+  }
+};
+
+exports.getAdminNotifications = async (req, res) => {
+  try {
+    const { page = 1, limit = 10, isRead } = req.query;
+
+    const pageNumber = Math.max(parseInt(page, 10), 1);
+    const pageSize = Math.max(parseInt(limit, 10), 1);
+    const skip = (pageNumber - 1) * pageSize;
+
+    const query = {};
+
+    if (isRead !== undefined) {
+      query.isRead = isRead === "true";
+    }
+
+    const notifications = await AdminNotification.find(query)
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(pageSize);
+
+    const total = await AdminNotification.countDocuments(query);
+
+    return res.status(200).json({
+      success: true,
+      data: notifications,
+      pagination: {
+        total,
+        page: pageNumber,
+        limit: pageSize,
+        totalPages: Math.ceil(total / pageSize),
+      },
+    });
+  } catch (error) {
+    console.error("Get Admin Notifications Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal Server Error",
     });
   }
 };
