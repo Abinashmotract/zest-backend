@@ -95,6 +95,49 @@ exports.getNotificationsByReceiver = async (req, res) => {
   }
 };
 
+exports.markNotificationAsRead = async (req, res) => {
+  try {
+    const { notificationId } = req.params;
+    const userId = req.user._id;
+
+    if (!mongoose.Types.ObjectId.isValid(notificationId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid notification ID",
+      });
+    }
+
+    const notification = await Notification.findOneAndUpdate(
+      {
+        _id: notificationId,
+        receiverId: userId, 
+      },
+      { isRead: true },
+      { new: true }
+    );
+
+    if (!notification) {
+      return res.status(404).json({
+        success: false,
+        message: "Notification not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Notification marked as read",
+      data: notification,
+    });
+  } catch (error) {
+    console.error("Mark Notification Read Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal Server Error",
+    });
+  }
+};
+
+
 exports.getAdminNotifications = async (req, res) => {
   try {
     const { page = 1, limit = 10, isRead } = req.query;
@@ -114,20 +157,51 @@ exports.getAdminNotifications = async (req, res) => {
       .skip(skip)
       .limit(pageSize);
 
-    const total = await AdminNotification.countDocuments(query);
+    const total = await AdminNotification.countDocuments();
+    const readCount = await AdminNotification.countDocuments({ isRead: true });
+    const unreadCount = await AdminNotification.countDocuments({ isRead: false });
 
     return res.status(200).json({
       success: true,
       data: notifications,
-      pagination: {
+      counts: {
         total,
+        read: readCount,
+        unread: unreadCount,
+      },
+      pagination: {
         page: pageNumber,
         limit: pageSize,
-        totalPages: Math.ceil(total / pageSize),
+        totalPages: Math.ceil(
+          (isRead !== undefined
+            ? await AdminNotification.countDocuments(query)
+            : total) / pageSize
+        ),
       },
     });
   } catch (error) {
     console.error("Get Admin Notifications Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal Server Error",
+    });
+  }
+};
+
+exports.markAllAdminNotificationsAsRead = async (req, res) => {
+  try {
+    const result = await AdminNotification.updateMany(
+      { isRead: false },
+      { $set: { isRead: true } }
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "All admin notifications marked as read",
+      modifiedCount: result.modifiedCount,
+    });
+  } catch (error) {
+    console.error("Mark All Admin Notifications Read Error:", error);
     return res.status(500).json({
       success: false,
       message: "Internal Server Error",
