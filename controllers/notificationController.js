@@ -140,39 +140,66 @@ exports.markNotificationAsRead = async (req, res) => {
 exports.deleteNotifications = async (req, res) => {
   try {
     const receiverId = req.user._id;
-    const { notificationId } = req.params;
+    const { notificationId } = req.body;
 
-    if (notificationId) {
-      if (!mongoose.Types.ObjectId.isValid(notificationId)) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid notification ID",
-        });
-      }
-
-      const deleted = await Notification.findOneAndDelete({
-        _id: notificationId,
-        receiverId, 
-      });
-
-      if (!deleted) {
-        return res.status(404).json({
-          success: false,
-          message: "Notification not found",
-        });
-      }
-
+    if (
+      notificationId === undefined ||
+      (Array.isArray(notificationId) && notificationId.length === 0)
+    ) {
       return res.status(200).json({
         success: true,
-        message: "Notification deleted successfully",
+        message: "No notificationId provided. Nothing was deleted.",
+        deletedCount: 0,
       });
     }
 
-    await Notification.deleteMany({ receiverId });
+    if (Array.isArray(notificationId)) {
+      const validIds = notificationId.filter(id =>
+        mongoose.Types.ObjectId.isValid(id)
+      );
+
+      if (validIds.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "No valid notification IDs provided",
+        });
+      }
+
+      const result = await Notification.deleteMany({
+        _id: { $in: validIds },
+        receiverId,
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: "Selected notifications deleted successfully",
+        deletedCount: result.deletedCount,
+      });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(notificationId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid notification ID",
+      });
+    }
+
+    const deleted = await Notification.findOneAndDelete({
+      _id: notificationId,
+      receiverId, 
+    });
+
+    if (!deleted) {
+      return res.status(404).json({
+        success: false,
+        message: "Notification not found",
+      });
+    }
 
     return res.status(200).json({
       success: true,
-      message: "All notifications deleted successfully",
+      message: "Notification deleted successfully",
+      deletedCount: 1,
     });
 
   } catch (error) {
@@ -183,6 +210,7 @@ exports.deleteNotifications = async (req, res) => {
     });
   }
 };
+
 
 
 
