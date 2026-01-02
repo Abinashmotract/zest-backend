@@ -8,6 +8,7 @@ const sendInvoiceEmail = require("../utils/sendInvoiceEmail");
 const path = require("path");
 const { getSecrets } = require("../utils/awsSecrets");
 const { sendUserNotification } = require("../utils/notificationService");
+const { sendAdminNotification} = require("../utils/adminNotificationService");
 
 let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS;
 
@@ -111,6 +112,12 @@ exports.bookPickup = async (req, res) => {
       notificationType: "PICKUP_SCHEDULED",
     });
 
+    await sendAdminNotification({
+      title:"New Order",
+      body:`A new order has been scheduled ${order._id}`,
+      notificationType:"ORDER_RECEIVED"
+    })
+
 
 
     return res.status(201).json({
@@ -167,6 +174,12 @@ exports.updateOrderPricing = async (req, res) => {
       body: `The final amount for your order #${order._id} has been updated to ₹${updatedAmount}. please contact Support for any Issues.`,
       notificationType: "ORDER_PRICE_UPDATED",
     });
+
+    await sendAdminNotification({
+      title: "Order Price Updated",
+      body: `The final amount order #${order._id} has been updated to ${updatedAmount}.`,
+      notificationType: "ORDER_UPDATED",
+    })
 
     res.status(200).json({
       success: true,
@@ -571,6 +584,16 @@ exports.markPaymentReceived = async (req, res) => {
           ? "PAYMENT_PARTIAL_RECEIVED"
           : "PAYMENT_RECEIVED",
       });
+
+      await sendAdminNotification({
+        title: isPartial ? "Partial Payment Received" : "Payment Received",
+        body: isPartial
+          ? `Partial payment of ₹${paymentAmount} received for order #${order._id}. Remaining ₹${finalAmount - paymentAmount}.`
+          : `Full payment of ₹${paymentAmount} received for order #${order._id}.`,
+        notificationType: isPartial
+          ? "PAYMENT_PARTIAL_RECEIVED"
+          : "PAYMENT_RECEIVED",
+      });
     }
 
     return paymentResponse;
@@ -614,32 +637,38 @@ exports.updateOrderStatus = async (req, res) => {
     const statusNotificationMap = {
       "pickup-scheduled": {
         title: "Pickup Scheduled",
-        body: `Your pickup for order #${order._id} has been scheduled.`,
+        userBody: `Your pickup for order #${order._id} has been scheduled.`,
+        adminBody: `Pickup scheduled for order #${order._id}.`,
         type: "ORDER_PICKUP_SCHEDULED",
       },
       "picked-up": {
         title: "Order Picked Up",
-        body: `Your order #${order._id} has been picked up successfully.`,
+        userBody: `Your order #${order._id} has been picked up successfully.`,
+        adminBody: `Order #${order._id} has been picked up.`,
         type: "ORDER_PICKED_UP",
       },
       "in-process": {
         title: "Order In Process",
-        body: `Your order #${order._id} is currently being processed.`,
+        userBody: `Your order #${order._id} is currently being processed.`,
+        adminBody: `Order #${order._id} moved to processing.`,
         type: "ORDER_IN_PROCESS",
       },
       "out-for-delivery": {
-        title: "Out for Delivery 🚚",
-        body: `Your order #${order._id} is out for delivery.`,
+        title: "Out for Delivery",
+        userBody: `Your order #${order._id} is out for delivery.`,
+        adminBody: `Order #${order._id} is out for delivery.`,
         type: "ORDER_OUT_FOR_DELIVERY",
       },
       "delivered": {
-        title: "Order Delivered 🎉",
-        body: `Your order #${order._id} has been delivered successfully.`,
+        title: "Order Delivered",
+        userBody: `Your order #${order._id} has been delivered successfully.`,
+        adminBody: `Order #${order._id} delivered successfully.`,
         type: "ORDER_DELIVERED",
       },
       "cancelled": {
         title: "Order Cancelled",
-        body: `Your order #${order._id} has been cancelled.`,
+        userBody: `Your order #${order._id} has been cancelled.`,
+        adminBody: `Order #${order._id} has been cancelled.`,
         type: "ORDER_CANCELLED",
       },
     };
@@ -650,7 +679,13 @@ exports.updateOrderStatus = async (req, res) => {
       await sendUserNotification({
         receiverId: order.userId,
         title: notify.title,
-        body: notify.body,
+        body: notify.userBody,
+        notificationType: notify.type,
+      });
+
+      await sendAdminNotification({
+        title: notify.title,
+        body: notify.adminBody,
         notificationType: notify.type,
       });
     }

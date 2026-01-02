@@ -9,6 +9,7 @@ const sendEmail = require("../utils/sendEmail");
 const sendSMS = require("../utils/sendSMS");
 const { getSecrets } = require("../utils/awsSecrets");
 const { sendUserNotification } = require("../utils/notificationService");
+const { sendAdminNotification } = require("../utils/adminNotificationService")
 
 let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS;
 
@@ -95,6 +96,12 @@ exports.registerEmployee = async (req, res) => {
       body: `Hi ${fullName},Welcome to the team.`,
       notificationType: "EMPLOYEE_ONBOARDING",
     });
+
+    await sendAdminNotification({
+      title: "Employee Onboarded Sucessfully!",
+      body:`${fullName} is New Zest Employee`,
+      notificationType: "EMPLOYEE_ONBOARDING"
+    })
 
     res.status(201).json({
       success: true,

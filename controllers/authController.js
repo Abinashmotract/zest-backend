@@ -8,9 +8,10 @@ const sendSMS = require("../utils/sendSMS");
 const crypto = require("crypto");
 const Employee = require("../models/employeeModel")
 const { getSecrets } = require("../utils/awsSecrets");
+const { sendAdminNotification } = require("../utils/adminNotificationService")
 const https = require("https");
 
-let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS,TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_MESSAGING_SERVICE_SID  ;
+let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_MESSAGING_SERVICE_SID;
 
 (async () => {
   try {
@@ -107,6 +108,12 @@ exports.register = async (req, res) => {
 
     const profileImage = req.fileUrl || null;
 
+    await sendAdminNotification({
+      title: "New User Registered",
+      body: `A new user (${user.fullName} - ${user.phoneNumber}) has registered.`,
+      notificationType: "USER_REGISTERED",
+    });
+
     const user = await User.create({
       fullName,
       email,
@@ -133,7 +140,6 @@ exports.register = async (req, res) => {
       isDefault: true,
     });
 
-    // await sendEmail(email, "Email Verification", `Your email OTP is ${emailOtp}`);
     await sendSMS(phoneNumber, `Your mobile OTP is ${phoneOtp}`);
 
     res.status(201).json({
@@ -327,14 +333,14 @@ exports.login = async (req, res) => {
 
     // Check if account is suspended/inactive
     if (role === "user" && account.userStatus !== "active") {
-      return res.status(403).json({ 
-        message: "Your account has been suspended. Please contact support for assistance." 
+      return res.status(403).json({
+        message: "Your account has been suspended. Please contact support for assistance."
       });
     }
 
     if (role === "employee" && account.employeeStatus !== "active") {
-      return res.status(403).json({ 
-        message: "Your account has been suspended. Please contact support for assistance." 
+      return res.status(403).json({
+        message: "Your account has been suspended. Please contact support for assistance."
       });
     }
 
@@ -428,14 +434,14 @@ exports.login = async (req, res) => {
 const verifyGoogleToken = (token) => {
   return new Promise((resolve, reject) => {
     const url = `https://www.googleapis.com/oauth2/v1/userinfo?access_token=${token}`;
-    
+
     https.get(url, (res) => {
       let data = '';
-      
+
       res.on('data', (chunk) => {
         data += chunk;
       });
-      
+
       res.on('end', () => {
         if (res.statusCode === 200) {
           try {
@@ -506,8 +512,8 @@ exports.googleLogin = async (req, res) => {
 
       // Check if account is suspended/inactive
       if (account.userStatus !== "active") {
-        return res.status(403).json({ 
-          message: "Your account has been suspended. Please contact support for assistance." 
+        return res.status(403).json({
+          message: "Your account has been suspended. Please contact support for assistance."
         });
       }
 
@@ -554,8 +560,8 @@ exports.googleLogin = async (req, res) => {
 
       // Check if account is suspended/inactive
       if (account.employeeStatus !== "active") {
-        return res.status(403).json({ 
-          message: "Your account has been suspended. Please contact support for assistance." 
+        return res.status(403).json({
+          message: "Your account has been suspended. Please contact support for assistance."
         });
       }
 
