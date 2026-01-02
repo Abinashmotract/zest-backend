@@ -73,7 +73,7 @@ exports.getAllFeedback = async (req, res) => {
     const feedbackList = await Feedback.find(query)
       .populate({
         path: "userId",
-        select: "fullName email phoneNumber",
+        select: "fullName email phoneNumber profileImage",
       })
       .populate({
         path: "orderId",

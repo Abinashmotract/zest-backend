@@ -7,7 +7,7 @@ const generateInvoicePDF = require("../utils/generateInvoicePDF");
 const sendInvoiceEmail = require("../utils/sendInvoiceEmail");
 const path = require("path");
 const { getSecrets } = require("../utils/awsSecrets");
-
+const { sendUserNotification } = require("../utils/notificationService");
 
 let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS;
 
@@ -104,6 +104,15 @@ exports.bookPickup = async (req, res) => {
       }
     );
 
+    await sendUserNotification({
+      receiverId: userId,
+      title: "Pickup Scheduled Successfully",
+      body: `Your pickup #${order._id} has been scheduled and is currently in process.`,
+      notificationType: "PICKUP_SCHEDULED",
+    });
+
+
+
     return res.status(201).json({
       message: "Pickup booked successfully",
       order,
@@ -129,8 +138,8 @@ exports.updateOrderPricing = async (req, res) => {
     }
 
     if (order.orderStatus === 'delivered' || order.orderStatus === 'cancelled') {
-      return res.status(400).json({ 
-        message: "Cannot update pricing for delivered or cancelled orders" 
+      return res.status(400).json({
+        message: "Cannot update pricing for delivered or cancelled orders"
       });
     }
 
@@ -151,6 +160,13 @@ exports.updateOrderPricing = async (req, res) => {
       payment.dueAmount = updatedAmount - payment.paidAmount;
       await payment.save();
     }
+
+     await sendUserNotification({
+      receiverId: order.userId,
+      title: "Order Price Updated",
+      body: `The final amount for your order #${order._id} has been updated to ₹${updatedAmount}. please contact Support for any Issues.`,
+      notificationType: "ORDER_PRICE_UPDATED",
+    });
 
     res.status(200).json({
       success: true,
@@ -183,7 +199,7 @@ exports.processPayment = async (req, res) => {
 
     const finalAmount = order.finalAmount || order.totalAmount;
     const maxAllowedPayment = finalAmount - payment.paidAmount;
-    
+
     if (paidAmount <= 0) {
       return res.status(400).json({
         message: "Payment amount must be greater than 0"
@@ -197,11 +213,11 @@ exports.processPayment = async (req, res) => {
     }
     const newPaidAmount = payment.paidAmount + paidAmount;
     const newDueAmount = finalAmount - newPaidAmount;
-    
+
     payment.paidAmount = newPaidAmount;
     payment.dueAmount = newDueAmount;
     payment.isPartial = isPartial || newDueAmount > 0;
-    
+
     const transactionId = `TXN-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     payment.payments.push({
       paid: paidAmount,
@@ -283,59 +299,75 @@ exports.assignEmployeePickup = async (req, res) => {
     if (!order.pickupAddress) {
       return res.status(400).json({
         success: false,
-        message: "Pickup cannot be assigned. This is an offline order (no pickup address)."
+        message: "Pickup cannot be assigned. This is an offline order."
       });
     }
 
     if (!order.scheduledPickupDate || !order.scheduledPickupTimeSlot) {
       return res.status(400).json({
         success: false,
-        message: "Order must have scheduledPickupDate and scheduledPickupTimeSlot"
+        message: "Order must have scheduled pickup date and time slot"
       });
     }
+
+    let reassigned = false;
 
     if (order.pickupEmployee && order.pickupTaskId) {
       await Task.findByIdAndUpdate(order.pickupTaskId, {
         employeeId,
-        status: "pending"
+        status: "pending",
       });
 
       order.pickupEmployee = employeeId;
       await order.save();
 
-      return res.status(200).json({
-        success: true,
-        message: "Pickup employee reassigned successfully",
-        order,
-        reassigned: true
+      reassigned = true;
+    } else {
+      const pickupTask = await Task.create({
+        orderId: order._id,
+        employeeId,
+        pickupAddress: order.pickupAddress,
+        deliveryAddress: order.deliveryAddress,
+        taskType: "pickup",
+        scheduledDate: order.scheduledPickupDate,
+        timeSlot: order.scheduledPickupTimeSlot,
       });
+
+      order.pickupEmployee = employeeId;
+      order.pickupTaskId = pickupTask._id;
+      await order.save();
     }
 
-    const pickupTask = await Task.create({
-      orderId: order._id,
-      employeeId,
-      pickupAddress: order.pickupAddress,         
-      deliveryAddress: order.deliveryAddress,     
-      taskType: "pickup",
-      scheduledDate: order.scheduledPickupDate,
-      timeSlot: order.scheduledPickupTimeSlot,
+    await sendUserNotification({
+      receiverId: employee._id,
+      title: reassigned ? "Pickup Reassigned" : "New Pickup Assigned",
+      body: `You have been assigned a pickup for Order #${order._id} on ${order.scheduledPickupDate} (${order.scheduledPickupTimeSlot}).`,
+      notificationType: reassigned ? "PICKUP_REASSIGNED" : "PICKUP_ASSIGNED",
     });
 
-    order.pickupEmployee = employeeId;
-    order.pickupTaskId = pickupTask._id;
-    await order.save();
+    await sendUserNotification({
+      receiverId: order.userId,
+      title: "Pickup Executive Assigned",
+      body: `Your pickup has been assigned to ${employee.fullName}. Pickup is scheduled for ${order.scheduledPickupDate} (${order.scheduledPickupTimeSlot}).`,
+      notificationType: "PICKUP_EXECUTIVE_ASSIGNED",
+    });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
-      message: "Pickup employee assigned successfully",
+      message: reassigned
+        ? "Pickup employee reassigned successfully"
+        : "Pickup employee assigned successfully",
       order,
-      task: pickupTask,
-      reassigned: false
+      reassigned,
     });
 
   } catch (error) {
     console.error("Error assigning pickup employee:", error);
-    res.status(500).json({ success: false, message: "Internal Server Error", error });
+    return res.status(500).json({
+      success: false,
+      message: "Internal Server Error",
+      error: error.message,
+    });
   }
 };
 
@@ -345,64 +377,94 @@ exports.assignDeliveryEmployee = async (req, res) => {
     const { employeeId, scheduledDate, timeSlot } = req.body;
 
     const order = await Order.findById(orderId);
-    if (!order) return res.status(404).json({ message: "Order not found" });
+    if (!order) {
+      return res.status(404).json({ success: false, message: "Order not found" });
+    }
 
     const employee = await Employee.findById(employeeId);
     if (!employee) {
-      return res.status(404).json({ message: "Employee not found" });
+      return res.status(404).json({ success: false, message: "Employee not found" });
     }
+
     if (!order.deliveryAddress) {
       return res.status(400).json({
         success: false,
-        message: "Delivery cannot be assigned because deliveryAddress is missing."
+        message: "Delivery cannot be assigned because deliveryAddress is missing.",
       });
     }
 
+    let reassigned = false;
+    let finalScheduledDate = scheduledDate || order.scheduledDeliveryDate || new Date();
+    let finalTimeSlot = timeSlot || order.scheduledDeliveryTimeSlot || "9:00 AM - 6:00 PM";
+
+    // 🔁 Reassign case
     if (order.deliveryEmployee && order.deliveryTaskId) {
-      const updateData = { employeeId, status: "pending" };
-      if (scheduledDate) updateData.scheduledDate = scheduledDate;
-      if (timeSlot) updateData.timeSlot = timeSlot;
+      const updateData = {
+        employeeId,
+        status: "pending",
+        scheduledDate: finalScheduledDate,
+        timeSlot: finalTimeSlot,
+      };
 
       await Task.findByIdAndUpdate(order.deliveryTaskId, updateData);
 
       order.deliveryEmployee = employeeId;
       await order.save();
 
-      return res.status(200).json({
-        success: true,
-        message: "Delivery employee reassigned successfully",
-        order,
-        reassigned: true
+      reassigned = true;
+    } 
+    // 🆕 New assignment
+    else {
+      const deliveryTask = await Task.create({
+        orderId: order._id,
+        employeeId,
+        pickupAddress: order.pickupAddress || null,
+        deliveryAddress: order.deliveryAddress,
+        taskType: "delivery",
+        scheduledDate: finalScheduledDate,
+        timeSlot: finalTimeSlot,
       });
+
+      order.deliveryEmployee = employeeId;
+      order.deliveryTaskId = deliveryTask._id;
+      await order.save();
     }
 
-    const deliveryTask = await Task.create({
-      orderId: order._id,
-      employeeId,
-      pickupAddress: order.pickupAddress || null, 
-      deliveryAddress: order.deliveryAddress,    
-      taskType: "delivery",
-      scheduledDate: scheduledDate || new Date(),
-      timeSlot: timeSlot || "9:00 AM - 6:00 PM",
+    /* 🔔 NOTIFY DELIVERY EMPLOYEE */
+    await sendUserNotification({
+      receiverId: employee._id,
+      title: reassigned ? "Delivery Reassigned" : "New Delivery Assigned",
+      body: `You have been assigned a delivery for Order #${order._id} on ${finalScheduledDate} (${finalTimeSlot}).`,
+      notificationType: reassigned ? "DELIVERY_REASSIGNED" : "DELIVERY_ASSIGNED",
     });
 
-    order.deliveryEmployee = employeeId;
-    order.deliveryTaskId = deliveryTask._id;
-    await order.save();
+    /* 🔔 NOTIFY USER */
+    await sendUserNotification({
+      receiverId: order.userId,
+      title: "Delivery Executive Assigned",
+      body: `Your order #${order._id} will be delivered by ${employee.fullName} on ${finalScheduledDate} (${finalTimeSlot}).`,
+      notificationType: "DELIVERY_EXECUTIVE_ASSIGNED",
+    });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
-      message: "Delivery employee assigned successfully",
+      message: reassigned
+        ? "Delivery employee reassigned successfully"
+        : "Delivery employee assigned successfully",
       order,
-      task: deliveryTask,
-      reassigned: false
+      reassigned,
     });
 
   } catch (error) {
     console.error("Error assigning delivery employee:", error);
-    res.status(500).json({ success: false, message: "Internal Server Error", error });
+    return res.status(500).json({
+      success: false,
+      message: "Internal Server Error",
+      error: error.message,
+    });
   }
 };
+
 
 
 exports.getOrderPaymentDetails = async (req, res) => {
@@ -475,13 +537,13 @@ exports.markPaymentReceived = async (req, res) => {
   try {
     const { orderId } = req.params;
     const { receivedAt, paidAmount } = req.body;
-    
+
     const order = await Order.findById(orderId)
       .populate("userId")
       .populate("items.categoryId");
 
     if (!order) return res.status(404).json({ message: "Order not found" });
-    
+
     const finalAmount = order.finalAmount || order.totalAmount;
     const paymentAmount = paidAmount || finalAmount;
 
@@ -646,9 +708,9 @@ exports.getOrdersByUser = async (req, res) => {
       })
     );
 
-    res.status(200).json({ 
-      message: 'Orders retrieved successfully', 
-      orders: ordersWithPayments 
+    res.status(200).json({
+      message: 'Orders retrieved successfully',
+      orders: ordersWithPayments
     });
   } catch (error) {
     console.error('Error retrieving orders by user:', error);
@@ -659,7 +721,7 @@ exports.getOrdersByUser = async (req, res) => {
 exports.getOrdersByEmployee = async (req, res) => {
   try {
     const { employeeId } = req.params;
-    
+
     const orders = await Order.find({
       $or: [
         { pickupEmployee: employeeId },
@@ -784,7 +846,7 @@ exports.getOrderStats = async (req, res) => {
     const startOfWeek = new Date(now);
     startOfWeek.setDate(now.getDate() - now.getDay());
     startOfWeek.setHours(0, 0, 0, 0);
-    
+
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
     const dailyCount = await Order.countDocuments({
@@ -920,8 +982,8 @@ exports.getPaymentSummaryByDate = async (req, res) => {
       customerPhone: p.userId?.phoneNumber || "N/A",
       pickupEmployee: p.orderId?.pickupEmployee?.fullName || "Not Assigned",
       deliveryEmployee: p.orderId?.deliveryEmployee?.fullName || "Not Assigned",
-      transactions: p.payments.filter(payment => 
-        new Date(payment.paidAt) >= startOfDay && 
+      transactions: p.payments.filter(payment =>
+        new Date(payment.paidAt) >= startOfDay &&
         new Date(payment.paidAt) <= endOfDay
       )
     }));

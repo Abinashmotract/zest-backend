@@ -277,7 +277,7 @@ exports.createOfflineOrder = async (req, res) => {
     await sendUserNotification({
       receiverId: user._id,
       title: "Order Placed Successfully",
-      body: `Your order #${order[0]._id} has been placed and is currently in process.`,
+      body: `Your order #${order[0]._id} has been placed offline and is currently in process.`,
       notificationType: "ORDER_CREATED",
     });
 

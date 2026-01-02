@@ -14,7 +14,7 @@ const {
 router.post("/submit", verifyToken(['user']), submitFeedback);
 router.get("/getByOrder/:orderId", verifyToken(['user','admin']), getFeedbackByOrder);
 router.delete("/:feedbackId", verifyToken(['admin']), deleteFeedback);
-router.get("/getAll", verifyToken(['admin']), getAllFeedback);
+router.get("/getAll", verifyToken(['admin','user']), getAllFeedback);
 router.get("/employee/:employeeId", verifyToken(['admin','employee']), getFeedbackForEmployee);
 router.get("/avgRating/:employeeId", verifyToken(['admin','employee']), getEmployeeAvgRating);
 router.get("/getByOrderId/:orderId", verifyToken(['user','admin']), getFeedbackByOrderId);

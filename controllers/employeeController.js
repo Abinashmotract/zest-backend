@@ -8,6 +8,7 @@ const generateOTP = require("../utils/generateOTP");
 const sendEmail = require("../utils/sendEmail");
 const sendSMS = require("../utils/sendSMS");
 const { getSecrets } = require("../utils/awsSecrets");
+const { sendUserNotification } = require("../utils/notificationService");
 
 let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS;
 
@@ -35,8 +36,8 @@ exports.registerEmployee = async (req, res) => {
       });
     }
 
-    const existing = await Employee.findOne({ 
-      $or: [{ email }, { phoneNumber }] 
+    const existing = await Employee.findOne({
+      $or: [{ email }, { phoneNumber }]
     });
 
     if (existing) {
@@ -87,6 +88,13 @@ exports.registerEmployee = async (req, res) => {
       "Welcome to Zest Dry Cleaners – Your Account Details",
       htmlContent
     );
+
+    await sendUserNotification({
+      receiverId: newEmployee._id,
+      title: "Welcome to Zest Dry Cleaners 🎉",
+      body: `Hi ${fullName},Welcome to the team.`,
+      notificationType: "EMPLOYEE_ONBOARDING",
+    });
 
     res.status(201).json({
       success: true,
