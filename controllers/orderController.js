@@ -397,7 +397,6 @@ exports.assignDeliveryEmployee = async (req, res) => {
     let finalScheduledDate = scheduledDate || order.scheduledDeliveryDate || new Date();
     let finalTimeSlot = timeSlot || order.scheduledDeliveryTimeSlot || "9:00 AM - 6:00 PM";
 
-    // 🔁 Reassign case
     if (order.deliveryEmployee && order.deliveryTaskId) {
       const updateData = {
         employeeId,
@@ -413,7 +412,7 @@ exports.assignDeliveryEmployee = async (req, res) => {
 
       reassigned = true;
     } 
-    // 🆕 New assignment
+
     else {
       const deliveryTask = await Task.create({
         orderId: order._id,
@@ -430,7 +429,6 @@ exports.assignDeliveryEmployee = async (req, res) => {
       await order.save();
     }
 
-    /* 🔔 NOTIFY DELIVERY EMPLOYEE */
     await sendUserNotification({
       receiverId: employee._id,
       title: reassigned ? "Delivery Reassigned" : "New Delivery Assigned",
@@ -438,7 +436,6 @@ exports.assignDeliveryEmployee = async (req, res) => {
       notificationType: reassigned ? "DELIVERY_REASSIGNED" : "DELIVERY_ASSIGNED",
     });
 
-    /* 🔔 NOTIFY USER */
     await sendUserNotification({
       receiverId: order.userId,
       title: "Delivery Executive Assigned",
@@ -542,7 +539,9 @@ exports.markPaymentReceived = async (req, res) => {
       .populate("userId")
       .populate("items.categoryId");
 
-    if (!order) return res.status(404).json({ message: "Order not found" });
+    if (!order) {
+      return res.status(404).json({ message: "Order not found" });
+    }
 
     const finalAmount = order.finalAmount || order.totalAmount;
     const paymentAmount = paidAmount || finalAmount;
@@ -551,43 +550,126 @@ exports.markPaymentReceived = async (req, res) => {
       params: { orderId },
       body: {
         paidAmount: paymentAmount,
-        paymentMethod: 'cash-on-delivery',
-        note: `Payment received at ${receivedAt || 'delivery'}`,
-        isPartial: paidAmount ? paidAmount < finalAmount : false
-      }
+        paymentMethod: "cash-on-delivery",
+        note: `Payment received at ${receivedAt || "delivery"}`,
+        isPartial: paidAmount ? paidAmount < finalAmount : false,
+      },
     };
 
-    return this.processPayment(paymentReq, res);
+    const paymentResponse = await this.processPayment(paymentReq, res);
+
+    if (!res.headersSent) {
+      const isPartial = paidAmount && paidAmount < finalAmount;
+
+      await sendUserNotification({
+        receiverId: order.userId._id,
+        title: isPartial ? "Partial Payment Received" : "Payment Received",
+        body: isPartial
+          ? `We received ₹${paymentAmount} for your order #${order._id}. Remaining amount is ₹${finalAmount - paymentAmount}.`
+          : `Full payment of ₹${paymentAmount} has been received for your order #${order._id}. Thank you!`,
+        notificationType: isPartial
+          ? "PAYMENT_PARTIAL_RECEIVED"
+          : "PAYMENT_RECEIVED",
+      });
+    }
+
+    return paymentResponse;
+
   } catch (error) {
     console.error("Error marking payment received:", error);
-    res.status(500).json({ message: "Internal Server Error", error });
+    return res.status(500).json({
+      message: "Internal Server Error",
+      error: error.message,
+    });
   }
 };
+
 
 exports.updateOrderStatus = async (req, res) => {
   try {
     const { orderId } = req.params;
     const { status } = req.body;
 
-    const validStatuses = ['pickup-scheduled', 'picked-up', 'in-process', 'out-for-delivery', 'delivered', 'cancelled'];
+    const validStatuses = [
+      "pickup-scheduled",
+      "picked-up",
+      "in-process",
+      "out-for-delivery",
+      "delivered",
+      "cancelled",
+    ];
+
     if (!validStatuses.includes(status)) {
-      return res.status(400).json({ message: 'Invalid order status' });
+      return res.status(400).json({ message: "Invalid order status" });
     }
 
-    const order = await Order.findByIdAndUpdate(
-      orderId,
-      { orderStatus: status },
-      { new: true }
-    );
+    const order = await Order.findById(orderId);
+    if (!order) {
+      return res.status(404).json({ message: "Order not found" });
+    }
 
-    if (!order) return res.status(404).json({ message: 'Order not found' });
+    order.orderStatus = status;
+    await order.save();
 
-    res.status(200).json({ message: 'Order status updated', order });
+    const statusNotificationMap = {
+      "pickup-scheduled": {
+        title: "Pickup Scheduled",
+        body: `Your pickup for order #${order._id} has been scheduled.`,
+        type: "ORDER_PICKUP_SCHEDULED",
+      },
+      "picked-up": {
+        title: "Order Picked Up",
+        body: `Your order #${order._id} has been picked up successfully.`,
+        type: "ORDER_PICKED_UP",
+      },
+      "in-process": {
+        title: "Order In Process",
+        body: `Your order #${order._id} is currently being processed.`,
+        type: "ORDER_IN_PROCESS",
+      },
+      "out-for-delivery": {
+        title: "Out for Delivery 🚚",
+        body: `Your order #${order._id} is out for delivery.`,
+        type: "ORDER_OUT_FOR_DELIVERY",
+      },
+      "delivered": {
+        title: "Order Delivered 🎉",
+        body: `Your order #${order._id} has been delivered successfully.`,
+        type: "ORDER_DELIVERED",
+      },
+      "cancelled": {
+        title: "Order Cancelled",
+        body: `Your order #${order._id} has been cancelled.`,
+        type: "ORDER_CANCELLED",
+      },
+    };
+
+    const notify = statusNotificationMap[status];
+
+    if (notify) {
+      await sendUserNotification({
+        receiverId: order.userId,
+        title: notify.title,
+        body: notify.body,
+        notificationType: notify.type,
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Order status updated successfully",
+      order,
+    });
+
   } catch (error) {
-    console.error('Error updating order status:', error);
-    res.status(500).json({ message: 'Internal Server Error', error });
+    console.error("Error updating order status:", error);
+    return res.status(500).json({
+      message: "Internal Server Error",
+      error: error.message,
+    });
   }
 };
+
 
 exports.getOrderById = async (req, res) => {
   try {
