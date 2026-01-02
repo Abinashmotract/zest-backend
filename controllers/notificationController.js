@@ -137,6 +137,54 @@ exports.markNotificationAsRead = async (req, res) => {
   }
 };
 
+exports.deleteNotifications = async (req, res) => {
+  try {
+    const receiverId = req.user._id;
+    const { notificationId } = req.params;
+
+    if (notificationId) {
+      if (!mongoose.Types.ObjectId.isValid(notificationId)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid notification ID",
+        });
+      }
+
+      const deleted = await Notification.findOneAndDelete({
+        _id: notificationId,
+        receiverId, 
+      });
+
+      if (!deleted) {
+        return res.status(404).json({
+          success: false,
+          message: "Notification not found",
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: "Notification deleted successfully",
+      });
+    }
+
+    await Notification.deleteMany({ receiverId });
+
+    return res.status(200).json({
+      success: true,
+      message: "All notifications deleted successfully",
+    });
+
+  } catch (error) {
+    console.error("Delete Notifications Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal Server Error",
+    });
+  }
+};
+
+
 
 exports.getAdminNotifications = async (req, res) => {
   try {
