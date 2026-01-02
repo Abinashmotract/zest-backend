@@ -4,8 +4,10 @@ const Order = require("../models/orderModel");
 const Payment = require("../models/paymentModel");
 const User = require("../models/userModel");
 const Address = require("../models/addressModel");
-const ServiceCategory = require("../models/serviceCategoryModel"); 
+const ServiceCategory = require("../models/serviceCategoryModel");
 const sendEmail = require("../utils/sendEmail");
+const { sendUserNotification } = require("../utils/notificationService");
+
 
 const generateAutoPassword = (fullName, phoneNumber) => {
   const namePart = fullName.slice(0, 3).toLowerCase();
@@ -44,9 +46,9 @@ exports.createOfflineOrder = async (req, res) => {
 
     if (!items || !Array.isArray(items) || items.length === 0) {
       await safeAbortAndEnd(session);
-      return res.status(400).json({ 
+      return res.status(400).json({
         success: false,
-        message: "Items are required and must be a non-empty array" 
+        message: "Items are required and must be a non-empty array"
       });
     }
 
@@ -136,11 +138,11 @@ exports.createOfflineOrder = async (req, res) => {
         });
       }
 
-      addressDoc = await Address.findOne({ 
-        _id: addressId, 
-        userId: user._id 
+      addressDoc = await Address.findOne({
+        _id: addressId,
+        userId: user._id
       }).session(session);
-      
+
       if (!addressDoc) {
         await safeAbortAndEnd(session);
         return res.status(404).json({
@@ -159,7 +161,7 @@ exports.createOfflineOrder = async (req, res) => {
 
       const requiredAddressFields = ['zipCode', 'houseNumber', 'streetName', 'area', 'city', 'state'];
       const missingFields = requiredAddressFields.filter(field => !deliveryAddress[field]);
-      
+
       if (missingFields.length > 0) {
         await safeAbortAndEnd(session);
         return res.status(400).json({
@@ -202,8 +204,8 @@ exports.createOfflineOrder = async (req, res) => {
       return new mongoose.Types.ObjectId(item.categoryId);
     });
 
-    const categories = await ServiceCategory.find({ 
-      _id: { $in: categoryIds } 
+    const categories = await ServiceCategory.find({
+      _id: { $in: categoryIds }
     }).session(session);
 
     if (categories.length !== items.length) {
@@ -272,6 +274,12 @@ exports.createOfflineOrder = async (req, res) => {
     }
 
     await session.endSession();
+    await sendUserNotification({
+      receiverId: user._id,
+      title: "Order Placed Successfully",
+      body: `Your order #${order[0]._id} has been placed and is currently in process.`,
+      notificationType: "ORDER_CREATED",
+    });
 
     return res.status(201).json({
       success: true,
