@@ -365,6 +365,14 @@ exports.assignEmployeePickup = async (req, res) => {
       notificationType: "PICKUP_EXECUTIVE_ASSIGNED",
     });
 
+    await sendAdminNotification({
+      title: reassigned ? "Pickup Reassigned" : "Pickup Assigned",
+      body: reassigned
+        ? `Pickup for order #${order._id} has been reassigned to ${employee.fullName}.`
+        : `Pickup for order #${order._id} has been assigned to ${employee.fullName}.`,
+      notificationType: reassigned ? "PICKUP_REASSIGNED" : "PICKUP_ASSIGNED",
+    });
+
     return res.status(200).json({
       success: true,
       message: reassigned
@@ -383,6 +391,7 @@ exports.assignEmployeePickup = async (req, res) => {
     });
   }
 };
+
 
 exports.assignDeliveryEmployee = async (req, res) => {
   try {
@@ -407,26 +416,24 @@ exports.assignDeliveryEmployee = async (req, res) => {
     }
 
     let reassigned = false;
-    let finalScheduledDate = scheduledDate || order.scheduledDeliveryDate || new Date();
-    let finalTimeSlot = timeSlot || order.scheduledDeliveryTimeSlot || "9:00 AM - 6:00 PM";
+    const finalScheduledDate =
+      scheduledDate || order.scheduledDeliveryDate || new Date();
+    const finalTimeSlot =
+      timeSlot || order.scheduledDeliveryTimeSlot || "9:00 AM - 6:00 PM";
 
     if (order.deliveryEmployee && order.deliveryTaskId) {
-      const updateData = {
+      await Task.findByIdAndUpdate(order.deliveryTaskId, {
         employeeId,
         status: "pending",
         scheduledDate: finalScheduledDate,
         timeSlot: finalTimeSlot,
-      };
-
-      await Task.findByIdAndUpdate(order.deliveryTaskId, updateData);
+      });
 
       order.deliveryEmployee = employeeId;
       await order.save();
 
       reassigned = true;
-    } 
-
-    else {
+    } else {
       const deliveryTask = await Task.create({
         orderId: order._id,
         employeeId,
@@ -454,6 +461,14 @@ exports.assignDeliveryEmployee = async (req, res) => {
       title: "Delivery Executive Assigned",
       body: `Your order #${order._id} will be delivered by ${employee.fullName} on ${finalScheduledDate} (${finalTimeSlot}).`,
       notificationType: "DELIVERY_EXECUTIVE_ASSIGNED",
+    });
+
+    await sendAdminNotification({
+      title: reassigned ? "Delivery Reassigned" : "Delivery Assigned",
+      body: reassigned
+        ? `Delivery for order #${order._id} has been reassigned to ${employee.fullName}.`
+        : `Delivery for order #${order._id} has been assigned to ${employee.fullName}.`,
+      notificationType: reassigned ? "DELIVERY_REASSIGNED" : "DELIVERY_ASSIGNED",
     });
 
     return res.status(200).json({
