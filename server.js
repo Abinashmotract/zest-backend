@@ -20,8 +20,9 @@ const feedbackRoutes = require('./routes/feedbackRoutes');
 const staticContentRoutes = require('./routes/staticContentRoutes');
 const offlineOderRoutes = require('./routes/offlineOrderRoutes');
 const couponRoutes = require("./routes/couponRoutes");
-const deviceToken = require("./routes/deviceTokenRoutes")
-const notification = require("./routes/notificationRoutes")
+const deviceToken = require("./routes/deviceTokenRoutes");
+const notification = require("./routes/notificationRoutes");
+const faqRoutes = require("./routes/faqRoutes")
 
 const app = express();
 
@@ -44,7 +45,8 @@ app.use('/api/staticContent', staticContentRoutes);
 app.use('/api/adminorder', offlineOderRoutes);
 app.use('/api/coupon',couponRoutes);
 app.use("/api/deviceToken",deviceToken);
-app.use("/api/notification", notification)
+app.use("/api/notification", notification);
+app.use("/api/faq", faqRoutes)
 
 app.get('/', (req, res) => {
   res.send('Zest dry cleaners Backend!');
