@@ -96,18 +96,63 @@ exports.getMyTickets = async (req, res) => {
       return res.status(403).json({ message: "Not allowed" });
     }
 
-    const tickets = await SupportTicket.find({
-      createdByType: role,
-      createdById: user._id,
-    })
-      .select("-messages")       
-      .sort({ updatedAt: -1 });
+    const tickets = await SupportTicket.aggregate([
+      {
+        $match: {
+          createdByType: role,
+          createdById: user._id,
+        },
+      },
+      { $sort: { updatedAt: -1 } },
+
+      {
+        $lookup: {
+          from: "users",
+          localField: "createdById",
+          foreignField: "_id",
+          as: "userDetails",
+        },
+      },
+      {
+        $lookup: {
+          from: "employees",
+          localField: "createdById",
+          foreignField: "_id",
+          as: "employeeDetails",
+        },
+      },
+      {
+        $addFields: {
+          createdBy: {
+            $cond: [
+              { $eq: ["$createdByType", "user"] },
+              {
+                fullName: { $arrayElemAt: ["$userDetails.fullName", 0] },
+                email: { $arrayElemAt: ["$userDetails.email", 0] },
+              },
+              {
+                fullName: { $arrayElemAt: ["$employeeDetails.fullName", 0] },
+                email: { $arrayElemAt: ["$employeeDetails.email", 0] },
+              },
+            ],
+          },
+        },
+      },
+      {
+        $project: {
+          messages: 0,
+          userDetails: 0,
+          employeeDetails: 0,
+        },
+      },
+    ]);
 
     res.json({ success: true, tickets });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 };
+
 
 exports.getAllTickets = async (req, res) => {
   try {
