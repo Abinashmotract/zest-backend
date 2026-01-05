@@ -2,6 +2,8 @@ const express = require("express");
 const cors = require("cors");
 const cookieParser = require("cookie-parser");
 const path = require("path");
+const http = require("http");
+const { Server } = require("socket.io");
 
 const connectDB = require("./config/db");
 const { loadSecrets, getSecret } = require("./config/secrets");
@@ -20,6 +22,7 @@ const startServer = async () => {
     app.use(cookieParser());
     app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
+    // ✅ ROUTES
     app.use("/api/employee", require("./routes/employeeRoutes"));
     app.use("/api/auth/admin", require("./routes/authAdminRoutes"));
     app.use("/api/auth", require("./routes/authRoutes"));
@@ -36,6 +39,7 @@ const startServer = async () => {
     app.use("/api/deviceToken", require("./routes/deviceTokenRoutes"));
     app.use("/api/notification", require("./routes/notificationRoutes"));
     app.use("/api/faq", require("./routes/faqRoutes"));
+    app.use("/api/support", require("./routes/supportRoutes"));
 
     app.get("/", (req, res) => {
       res.send("Zest dry cleaners Backend!");
@@ -43,9 +47,26 @@ const startServer = async () => {
 
     const PORT = getSecret("PORT") || 5000;
 
-    app.listen(PORT, () =>
-      console.log(`🚀 Server running on port ${PORT}`)
-    );
+    const server = http.createServer(app);
+
+    const io = new Server(server, {
+      cors: {
+        origin: "*", 
+      },
+    });
+
+    io.on("connection", (socket) => {
+      console.log("Socket connected:", socket.id);
+
+      socket.on("disconnect", () => {
+        console.log("Socket disconnected:", socket.id);
+      });
+    });
+    app.set("io", io);
+
+    server.listen(PORT, () => {
+      console.log(`🚀 Server running on port ${PORT}`);
+    });
 
   } catch (error) {
     console.error("❌ Server startup failed", error);
