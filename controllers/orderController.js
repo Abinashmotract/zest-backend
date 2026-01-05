@@ -6,23 +6,8 @@ const Employee = require('../models/employeeModel');
 const generateInvoicePDF = require("../utils/generateInvoicePDF");
 const sendInvoiceEmail = require("../utils/sendInvoiceEmail");
 const path = require("path");
-const { getSecrets } = require("../utils/awsSecrets");
 const { sendUserNotification } = require("../utils/notificationService");
 const { sendAdminNotification} = require("../utils/adminNotificationService");
-
-let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS;
-
-(async () => {
-  try {
-    const secrets = await getSecrets();
-
-    JWT_SECRET = secrets.JWT_SECRET;
-    JWT_REFRESH_SECRET = secrets.JWT_REFRESH_SECRET;
-    EMAIL_USER = secrets.EMAIL_USER;
-    EMAIL_PASS = secrets.EMAIL_PASS;
-  } catch (err) {
-  }
-})();
 
 exports.bookPickup = async (req, res) => {
   try {

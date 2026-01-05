@@ -12,6 +12,6 @@ router.patch(
 );
 router.get("/admin", verifyToken(['admin']), notificationController.getAdminNotifications);
 router.patch("/readAll",verifyToken(['admin']), notificationController.markAllAdminNotificationsAsRead);
-router.delete("/deleteNotification",verifyToken(['user']), notificationController.deleteNotifications)
+router.delete("/deleteNotification",verifyToken(['user','employee']), notificationController.deleteNotifications)
 
 module.exports = router;

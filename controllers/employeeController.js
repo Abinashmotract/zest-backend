@@ -1,30 +1,13 @@
-const path = require("path");
 const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
 const Employee = require("../models/employeeModel");
 const Order = require("../models/orderModel");
-const jwt = require("jsonwebtoken");
-const fs = require("fs");
 const generateOTP = require("../utils/generateOTP");
 const sendEmail = require("../utils/sendEmail");
 const sendSMS = require("../utils/sendSMS");
-const { getSecrets } = require("../utils/awsSecrets");
 const { sendUserNotification } = require("../utils/notificationService");
-const { sendAdminNotification } = require("../utils/adminNotificationService")
-
-let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS;
-
-(async () => {
-  try {
-    const secrets = await getSecrets();
-
-    JWT_SECRET = secrets.JWT_SECRET;
-    JWT_REFRESH_SECRET = secrets.JWT_REFRESH_SECRET;
-    EMAIL_USER = secrets.EMAIL_USER;
-    EMAIL_PASS = secrets.EMAIL_PASS;
-  } catch (err) {
-  }
-})();
-
+const { sendAdminNotification } = require("../utils/adminNotificationService");
+const { getSecret } = require("../config/secrets");
 
 exports.registerEmployee = async (req, res) => {
   try {
@@ -38,7 +21,7 @@ exports.registerEmployee = async (req, res) => {
     }
 
     const existing = await Employee.findOne({
-      $or: [{ email }, { phoneNumber }]
+      $or: [{ email }, { phoneNumber }],
     });
 
     if (existing) {
@@ -52,7 +35,7 @@ exports.registerEmployee = async (req, res) => {
 
     let profileImage = null;
     if (req.fileUrl) {
-      profileImage = req.fileUrl;   // <-- S3 URL saved
+      profileImage = req.fileUrl;
     }
 
     const newEmployee = await Employee.create({
@@ -66,20 +49,19 @@ exports.registerEmployee = async (req, res) => {
 
     const htmlContent = `
       <div style="font-family: Arial, sans-serif; background-color: #f8f9fa; padding: 20px;">
-        <div style="max-width: 600px; background: white; padding: 20px; border-radius: 8px; margin: auto; box-shadow: 0 2px 6px rgba(0,0,0,0.1);">
-          <h2 style="color: #333;">Welcome to Zest Dry Cleaners!</h2>
+        <div style="max-width: 600px; background: white; padding: 20px; border-radius: 8px; margin: auto;">
+          <h2>Welcome to Zest Dry Cleaners!</h2>
           <p>Dear <strong>${fullName}</strong>,</p>
-          <p>We are happy to inform you that your employee account has been successfully created.</p>
 
-          <div style="background-color:#f3f4f6; padding: 15px; border-radius: 8px; margin: 15px 0;">
-            <p><strong>📧 Email:</strong> ${email}</p>
-            <p><strong>📞 Phone:</strong> ${phoneNumber}</p>
-            <p><strong>🔑 Temporary Password:</strong> ${password}</p>
+          <p>Your employee account has been created successfully.</p>
+
+          <div style="background:#f3f4f6; padding:15px; border-radius:8px;">
+            <p><strong>Email:</strong> ${email}</p>
+            <p><strong>Phone:</strong> ${phoneNumber}</p>
+            <p><strong>Temporary Password:</strong> ${password}</p>
           </div>
 
-          <p style="color:#555;">
-            For your security, please <strong>log in and reset your password</strong> immediately after your first login.
-          </p>
+          <p>Please log in and reset your password immediately.</p>
         </div>
       </div>
     `;
@@ -93,24 +75,24 @@ exports.registerEmployee = async (req, res) => {
     await sendUserNotification({
       receiverId: newEmployee._id,
       title: "Welcome to Zest Dry Cleaners 🎉",
-      body: `Hi ${fullName},Welcome to the team.`,
+      body: `Hi ${fullName}, welcome to the team.`,
       notificationType: "EMPLOYEE_ONBOARDING",
     });
 
     await sendAdminNotification({
-      title: "Employee Onboarded Sucessfully!",
-      body:`${fullName} is New Zest Employee`,
-      notificationType: "EMPLOYEE_ONBOARDING"
-    })
+      title: "Employee Onboarded Successfully!",
+      body: `${fullName} is a new Zest employee`,
+      notificationType: "EMPLOYEE_ONBOARDING",
+    });
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Employee registered successfully. Login details sent via email.",
-      employee: newEmployee,
     });
+
   } catch (err) {
     console.error("Register Employee Error:", err);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Server Error while registering employee",
     });
@@ -305,15 +287,18 @@ exports.loginEmployee = async (req, res) => {
       return res.status(401).json({ message: "Invalid password" });
     }
 
+    const JWT_SECRET = await getSecret("JWT_SECRET");
+    const JWT_REFRESH_SECRET = await getSecret("JWT_REFRESH_SECRET");
+
     const accessToken = jwt.sign(
       { id: employee._id, email: employee.email, role: "employee" },
-      JWT_SECRET || "your_jwt_secret",
+      JWT_SECRET,
       { expiresIn: "1d" }
     );
 
     const refreshToken = jwt.sign(
       { id: employee._id, email: employee.email },
-      JWT_REFRESH_SECRET || "your_refresh_secret",
+      JWT_REFRESH_SECRET,
       { expiresIn: "30d" }
     );
 

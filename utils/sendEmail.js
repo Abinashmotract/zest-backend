@@ -1,20 +1,5 @@
 const nodemailer = require("nodemailer");
-const { getSecrets } = require("../utils/awsSecrets");
-
-let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS;
-
-(async () => {
-  try {
-    const secrets = await getSecrets();
-
-    JWT_SECRET = secrets.JWT_SECRET;
-    JWT_REFRESH_SECRET = secrets.JWT_REFRESH_SECRET;
-    EMAIL_USER = secrets.EMAIL_USER;
-    EMAIL_PASS = secrets.EMAIL_PASS;
-  } catch (err) {
-  }
-})();
-
+const { getSecret } = require("../config/secrets");
 
 /**
  * Sends an email with both HTML and plain text versions
@@ -37,6 +22,9 @@ const sendEmail = async (to, subject, htmlContent) => {
       return;
     }
 
+    const EMAIL_USER = await getSecret("EMAIL_USER");
+    const EMAIL_PASS = await getSecret("EMAIL_PASS");
+
     const transporter = nodemailer.createTransport({
       service: "gmail",
       auth: {
@@ -47,9 +35,9 @@ const sendEmail = async (to, subject, htmlContent) => {
 
     const textVersion =
       htmlContent
-        ?.replace(/<[^>]+>/g, "") 
-        ?.replace(/\s+/g, " ")
-        ?.trim() || "No content available.";
+        .replace(/<[^>]+>/g, "")
+        .replace(/\s+/g, " ")
+        .trim() || "No content available.";
 
     const mailOptions = {
       from: `"Zest Dry Cleaners" <${EMAIL_USER}>`,

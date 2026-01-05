@@ -1,62 +1,46 @@
 const multer = require("multer");
 const { S3Client, PutObjectCommand } = require("@aws-sdk/client-s3");
-const { SecretsManagerClient, GetSecretValueCommand } = require("@aws-sdk/client-secrets-manager");
-
-let AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, S3_BUCKET;
-
-(async () => {
-  try {
-    const client = new SecretsManagerClient({ region: "eu-north-1" });
-    const command = new GetSecretValueCommand({ SecretId: "zest-secrets" });
-    const secretData = await client.send(command);
-
-    const secrets = JSON.parse(secretData.SecretString);
-
-    AWS_ACCESS_KEY_ID = secrets.AWS_ACCESS_KEY_ID;
-    AWS_SECRET_ACCESS_KEY = secrets.AWS_SECRET_ACCESS_KEY;
-    AWS_REGION = secrets.AWS_REGION || "eu-north-1";
-    S3_BUCKET = secrets.S3_BUCKET || "zest-bucket-efgnm";
-
-    console.log("AWS Secrets Loaded for Upload");
-  } catch (error) {
-    console.error("Failed to load AWS secrets:", error.message);
-  }
-})();
+const { getSecret } = require("../config/secrets");
 
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 }, 
 });
 
+const s3 = new S3Client({
+  region: getSecret("AWS_REGION") || "eu-north-1",
+  credentials: {
+    accessKeyId: getSecret("AWS_ACCESS_KEY_ID"),
+    secretAccessKey: getSecret("AWS_SECRET_ACCESS_KEY"),
+  },
+});
+
+const S3_BUCKET = getSecret("AWS_S3_BUCKET_NAME");
+
 const uploadToS3 = async (req, res, next) => {
   try {
     if (!req.file) return next();
 
-    const s3 = new S3Client({
-      region: AWS_REGION,
-      credentials: {
-        accessKeyId: AWS_ACCESS_KEY_ID,
-        secretAccessKey: AWS_SECRET_ACCESS_KEY,
-      },
-    });
-
-    const Key = `uploads/${Date.now()}-${req.file.originalname}`;
+    const key = `uploads/${Date.now()}-${req.file.originalname}`;
 
     await s3.send(
       new PutObjectCommand({
         Bucket: S3_BUCKET,
-        Key,
+        Key: key,
         Body: req.file.buffer,
         ContentType: req.file.mimetype,
       })
     );
 
-    req.fileUrl = `https://${S3_BUCKET}.s3.${AWS_REGION}.amazonaws.com/${Key}`;
+    req.fileUrl = `https://${S3_BUCKET}.s3.${getSecret("AWS_REGION") || "eu-north-1"}.amazonaws.com/${key}`;
 
     next();
   } catch (error) {
-    console.error("S3 Upload Error:", error);
-    res.status(500).json({ message: "Error uploading file", error });
+    console.error("❌ S3 Upload Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Error uploading file",
+    });
   }
 };
 

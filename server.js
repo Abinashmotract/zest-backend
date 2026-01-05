@@ -1,66 +1,56 @@
-const express = require('express');
-const cors = require('cors');
-const cookieParser = require('cookie-parser');
-const path = require('path');
+const express = require("express");
+const cors = require("cors");
+const cookieParser = require("cookie-parser");
+const path = require("path");
 
-const connectDB = require('./config/db'); 
+const connectDB = require("./config/db");
+const { loadSecrets, getSecret } = require("./config/secrets");
+
 require("./config/firebaseConfig");
 
-
-const authRoutes = require('./routes/authRoutes');
-const adminAuthRoutes = require('./routes/authAdminRoutes');
-const employeeRoutes = require('./routes/employeeRoutes');
-const serviceCategoryRoutes = require('./routes/serviceCategoryRoutes');
-const cartRoutes = require('./routes/cartRoutes');
-const userRoutes = require('./routes/userRoutes');
-const addressRoutes = require('./routes/addressRoutes');
-const orderRoutes = require('./routes/orderRoutes');
-const taskRoutes = require('./routes/taskRoutes');
-const feedbackRoutes = require('./routes/feedbackRoutes');
-const staticContentRoutes = require('./routes/staticContentRoutes');
-const offlineOderRoutes = require('./routes/offlineOrderRoutes');
-const couponRoutes = require("./routes/couponRoutes");
-const deviceToken = require("./routes/deviceTokenRoutes");
-const notification = require("./routes/notificationRoutes");
-const faqRoutes = require("./routes/faqRoutes")
-
-const app = express();
-
-app.use(cors());
-app.use(express.json());
-app.use(cookieParser());
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
-
-app.use('/api/employee', employeeRoutes);
-app.use('/api/auth/admin', adminAuthRoutes);
-app.use('/api/auth', authRoutes);
-app.use('/api/service-category', serviceCategoryRoutes);
-app.use('/api/cart', cartRoutes);
-app.use('/api/user', userRoutes);
-app.use('/api/order', orderRoutes);
-app.use('/api/address', addressRoutes);
-app.use('/api/task', taskRoutes);
-app.use('/api/feedback', feedbackRoutes);
-app.use('/api/staticContent', staticContentRoutes);
-app.use('/api/adminorder', offlineOderRoutes);
-app.use('/api/coupon',couponRoutes);
-app.use("/api/deviceToken",deviceToken);
-app.use("/api/notification", notification);
-app.use("/api/faq", faqRoutes)
-
-app.get('/', (req, res) => {
-  res.send('Zest dry cleaners Backend!');
-});
-
 const startServer = async () => {
-  const secrets = await connectDB(); 
+  try {
+    await loadSecrets();
+    await connectDB();
 
-  const PORT =
-    secrets?.PORT ;
+    const app = express();
 
-  app.listen(PORT, () =>
-    console.log(`Server running on port ${PORT}`)
-  );
+    app.use(cors());
+    app.use(express.json());
+    app.use(cookieParser());
+    app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+
+    app.use("/api/employee", require("./routes/employeeRoutes"));
+    app.use("/api/auth/admin", require("./routes/authAdminRoutes"));
+    app.use("/api/auth", require("./routes/authRoutes"));
+    app.use("/api/service-category", require("./routes/serviceCategoryRoutes"));
+    app.use("/api/cart", require("./routes/cartRoutes"));
+    app.use("/api/user", require("./routes/userRoutes"));
+    app.use("/api/order", require("./routes/orderRoutes"));
+    app.use("/api/address", require("./routes/addressRoutes"));
+    app.use("/api/task", require("./routes/taskRoutes"));
+    app.use("/api/feedback", require("./routes/feedbackRoutes"));
+    app.use("/api/staticContent", require("./routes/staticContentRoutes"));
+    app.use("/api/adminorder", require("./routes/offlineOrderRoutes"));
+    app.use("/api/coupon", require("./routes/couponRoutes"));
+    app.use("/api/deviceToken", require("./routes/deviceTokenRoutes"));
+    app.use("/api/notification", require("./routes/notificationRoutes"));
+    app.use("/api/faq", require("./routes/faqRoutes"));
+
+    app.get("/", (req, res) => {
+      res.send("Zest dry cleaners Backend!");
+    });
+
+    const PORT = getSecret("PORT") || 5000;
+
+    app.listen(PORT, () =>
+      console.log(`🚀 Server running on port ${PORT}`)
+    );
+
+  } catch (error) {
+    console.error("❌ Server startup failed", error);
+    process.exit(1);
+  }
 };
 
 startServer();

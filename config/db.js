@@ -1,21 +1,13 @@
-const mongoose = require('mongoose');
-const { getSecrets } = require('../utils/awsSecrets');
+const mongoose = require("mongoose");
+const { getSecret } = require("./secrets");
 
 const connectDB = async () => {
   try {
-    const secrets = await getSecrets(); 
-
-    const mongoURI =
-      secrets?.MONGO_URI ||7979;
-
-    await mongoose.connect(mongoURI);
-
-    console.log("MongoDB connected...");
-
-    return secrets;  
-
+    const MONGO_URI = getSecret("MONGO_URI");
+    await mongoose.connect(MONGO_URI);
+    console.log("✅ MongoDB connected");
   } catch (error) {
-    console.error("MongoDB connection failed:", error.message);
+    console.error("❌ MongoDB connection failed", error);
     process.exit(1);
   }
 };

@@ -3,29 +3,11 @@ const jwt = require("jsonwebtoken");
 const User = require("../models/userModel");
 const Address = require("../models/addressModel");
 const generateOTP = require("../utils/generateOTP");
-const sendEmail = require("../utils/sendEmail");
 const sendSMS = require("../utils/sendSMS");
-const crypto = require("crypto");
-const Employee = require("../models/employeeModel")
-const { getSecrets } = require("../utils/awsSecrets");
-const { sendAdminNotification } = require("../utils/adminNotificationService")
+const Employee = require("../models/employeeModel");
+const { sendAdminNotification } = require("../utils/adminNotificationService");
+const { getSecret } = require("../config/secrets");
 const https = require("https");
-
-let JWT_SECRET, JWT_REFRESH_SECRET, EMAIL_USER, EMAIL_PASS, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_MESSAGING_SERVICE_SID;
-
-(async () => {
-  try {
-    const secrets = await getSecrets();
-    JWT_SECRET = secrets.JWT_SECRET;
-    JWT_REFRESH_SECRET = secrets.JWT_REFRESH_SECRET;
-    EMAIL_USER = secrets.EMAIL_USER;
-    EMAIL_PASS = secrets.EMAIL_PASS;
-    TWILIO_ACCOUNT_SID = secrets.TWILIO_ACCOUNT_SID;
-    TWILIO_AUTH_TOKEN = secrets.TWILIO_AUTH_TOKEN;
-    TWILIO_MESSAGING_SERVICE_SID = secrets.TWILIO_MESSAGING_SERVICE_SID;
-  } catch (err) {
-  }
-})();
 
 
 exports.register = async (req, res) => {
@@ -67,6 +49,7 @@ exports.register = async (req, res) => {
 
     const passwordRegex =
       /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
+
     if (!passwordRegex.test(password)) {
       return res.status(400).json({
         message:
@@ -74,55 +57,49 @@ exports.register = async (req, res) => {
       });
     }
 
-    const existing = await User.findOne({
-      $or: [{ email }, { phoneNumber }],
-    });
-    if (existing) {
+    const emailExists = await User.findOne({ email });
+    if (emailExists) {
       return res.status(400).json({
-        message: "User already exists with this email or phone number.",
+        field: "email",
+        message: "An account with this email already exists.",
       });
     }
 
-    let location = undefined;
-    if (longitude && latitude) {
-      const parsedLongitude = parseFloat(longitude);
-      const parsedLatitude = parseFloat(latitude);
+    const phoneExists = await User.findOne({ phoneNumber });
+    if (phoneExists) {
+      return res.status(400).json({
+        field: "phoneNumber",
+        message: "An account with this phone number already exists.",
+      });
+    }
 
-      if (isNaN(parsedLongitude) || isNaN(parsedLatitude)) {
-        return res.status(400).json({
-          message: "Invalid coordinates provided.",
-        });
+
+    let location;
+    if (longitude && latitude) {
+      const lon = parseFloat(longitude);
+      const lat = parseFloat(latitude);
+
+      if (isNaN(lon) || isNaN(lat)) {
+        return res.status(400).json({ message: "Invalid coordinates." });
       }
 
       location = {
         type: "Point",
-        coordinates: [parsedLongitude, parsedLatitude],
+        coordinates: [lon, lat],
       };
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
-
-    const emailOtp = generateOTP();
     const phoneOtp = generateOTP();
     const expiry = new Date(Date.now() + 15 * 60 * 1000);
-
-    const profileImage = req.fileUrl || null;
-
-    await sendAdminNotification({
-      title: "New User Registered",
-      body: `A new user (${user.fullName} - ${user.phoneNumber}) has registered.`,
-      notificationType: "USER_REGISTERED",
-    });
 
     const user = await User.create({
       fullName,
       email,
       phoneNumber,
       password: hashedPassword,
-      profileImage,
-      emailOtp,
+      profileImage: req.fileUrl || null,
       phoneOtp,
-      emailOtpExpiresAt: expiry,
       phoneOtpExpiresAt: expiry,
     });
 
@@ -140,18 +117,24 @@ exports.register = async (req, res) => {
       isDefault: true,
     });
 
+    await sendAdminNotification({
+      title: "New User Registered",
+      body: `A new user (${user.fullName} - ${user.phoneNumber}) has registered.`,
+      notificationType: "USER_REGISTERED",
+    });
+
     await sendSMS(phoneNumber, `Your mobile OTP is ${phoneOtp}`);
 
-    res.status(201).json({
-      message: "User registered successfully. OTPs sent to mobile.",
-      userId: user._id,
+    return res.status(201).json({
+      message: "User registered successfully. OTP sent to mobile.",
     });
 
   } catch (err) {
     console.error("Register Error:", err);
-    res.status(500).json({ message: "Server Error" });
+    return res.status(500).json({ message: "Server Error" });
   }
 };
+
 
 exports.updateProfile = async (req, res) => {
   try {
@@ -396,13 +379,13 @@ exports.login = async (req, res) => {
 
     const accessToken = jwt.sign(
       { id: account._id, email: account.email, role },
-      JWT_SECRET,
+      getSecret("JWT_SECRET"),
       { expiresIn: "7d" }
     );
 
     const refreshToken = jwt.sign(
       { id: account._id, role },
-      JWT_REFRESH_SECRET,
+      getSecret("JWT_REFRESH_SECRET"),
       { expiresIn: "30d" }
     );
 
@@ -609,15 +592,16 @@ exports.googleLogin = async (req, res) => {
     // Generate JWT tokens
     const accessToken = jwt.sign(
       { id: account._id, email: account.email, role },
-      JWT_SECRET,
+      getSecret("JWT_SECRET"),
       { expiresIn: "7d" }
     );
 
     const refreshToken = jwt.sign(
       { id: account._id, role },
-      JWT_REFRESH_SECRET,
+      getSecret("JWT_REFRESH_SECRET"),
       { expiresIn: "30d" }
     );
+
 
     account.refreshToken = refreshToken;
     await account.save();
