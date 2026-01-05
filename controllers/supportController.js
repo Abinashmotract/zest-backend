@@ -15,7 +15,7 @@ exports.createTicket = async (req, res) => {
       createdByType: role,
       createdById: user._id,
       status: "open",
-    });
+    }).select("-messages");
 
     if (existingTicket) {
       return res.status(200).json({
