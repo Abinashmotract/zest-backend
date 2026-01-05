@@ -1,5 +1,6 @@
 const SupportTicket = require("../models/supportTicket");
 const AdminId = "YWF5YW5pbmZvdGVjaEBnbWFpbC5jb20=";
+const mongoose = require("mongoose");
 
 
 exports.createTicket = async (req, res) => {
@@ -114,15 +115,60 @@ exports.getAllTickets = async (req, res) => {
       return res.status(403).json({ message: "Admin only" });
     }
 
-    const tickets = await SupportTicket.find()
-        .select("-messages")
-      .sort({ updatedAt: -1 });
+    const tickets = await SupportTicket.aggregate([
+      { $sort: { updatedAt: -1 } },
+
+      {
+        $lookup: {
+          from: "users",
+          localField: "createdById",
+          foreignField: "_id",
+          as: "userDetails",
+        },
+      },
+
+      {
+        $lookup: {
+          from: "employees",
+          localField: "createdById",
+          foreignField: "_id",
+          as: "employeeDetails",
+        },
+      },
+
+      {
+        $addFields: {
+          createdBy: {
+            $cond: [
+              { $eq: ["$createdByType", "user"] },
+              {
+                fullName: { $arrayElemAt: ["$userDetails.fullName", 0] },
+                email: { $arrayElemAt: ["$userDetails.email", 0] },
+              },
+              {
+                fullName: { $arrayElemAt: ["$employeeDetails.fullName", 0] },
+                email: { $arrayElemAt: ["$employeeDetails.email", 0] },
+              },
+            ],
+          },
+        },
+      },
+
+      {
+        $project: {
+          messages: 0,
+          userDetails: 0,
+          employeeDetails: 0,
+        },
+      },
+    ]);
 
     res.json({ success: true, tickets });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 };
+
 
 exports.adminReply = async (req, res) => {
   try {
