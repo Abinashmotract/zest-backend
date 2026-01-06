@@ -289,7 +289,6 @@ exports.resendOtp = async (req, res) => {
   }
 };
 
-
 exports.login = async (req, res) => {
   try {
     const { email, password, role, longitude, latitude } = req.body;
@@ -314,19 +313,28 @@ exports.login = async (req, res) => {
       return res.status(404).json({ message: "Account not found" });
     }
 
-    // Check if account is suspended/inactive
+    const isPasswordValid = await bcrypt.compare(password, account.password);
+    if (!isPasswordValid) {
+      return res.status(401).json({
+        message: "Invalid email or password",
+      });
+    }
+
     if (role === "user" && account.userStatus !== "active") {
       return res.status(403).json({
-        message: "Your account has been suspended. Please contact support for assistance."
+        message:
+          "Your account has been suspended. Please contact support for assistance.",
       });
     }
 
     if (role === "employee" && account.employeeStatus !== "active") {
       return res.status(403).json({
-        message: "Your account has been suspended. Please contact support for assistance."
+        message:
+          "Your account has been suspended. Please contact support for assistance.",
       });
     }
 
+    // ✅ Phone verification for users
     if (role === "user" && !account.isVerified) {
       const otp = generateOTP();
       const expiry = new Date(Date.now() + 15 * 60 * 1000);
@@ -348,7 +356,7 @@ exports.login = async (req, res) => {
       });
     }
 
-
+    // ✅ Location update (optional)
     if (role === "user" && longitude && latitude) {
       const parsedLon = parseFloat(longitude);
       const parsedLat = parseFloat(latitude);
@@ -377,6 +385,7 @@ exports.login = async (req, res) => {
       }
     }
 
+    // ✅ Tokens
     const accessToken = jwt.sign(
       { id: account._id, email: account.email, role },
       getSecret("JWT_SECRET"),
@@ -412,6 +421,7 @@ exports.login = async (req, res) => {
     res.status(500).json({ message: "Server Error" });
   }
 };
+
 
 // Helper function to verify Google token and get user info
 const verifyGoogleToken = (token) => {
