@@ -268,12 +268,12 @@ exports.getAllEmployees = async (req, res) => {
 
 exports.loginEmployee = async (req, res) => {
   try {
-    const { email, password } = req.body;
-    if (!email || !password) {
-      return res.status(400).json({ message: "Email and password are required" });
+    const { phoneNumber, password } = req.body;
+    if (!phoneNumber || !password) {
+      return res.status(400).json({ message: "Phone number and password are required" });
     }
 
-    const employee = await Employee.findOne({ email });
+    const employee = await Employee.findOne({ phoneNumber });
     if (!employee) {
       return res.status(404).json({ message: "Employee not found" });
     }

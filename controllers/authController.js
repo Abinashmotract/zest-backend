@@ -291,20 +291,20 @@ exports.resendOtp = async (req, res) => {
 
 exports.login = async (req, res) => {
   try {
-    const { email, password, role, longitude, latitude } = req.body;
+    const { phoneNumber, password, role, longitude, latitude } = req.body;
 
-    if (!email || !password || !role) {
+    if (!phoneNumber || !password || !role) {
       return res.status(400).json({
-        message: "Email, password and role are required",
+        message: "Phone number, password and role are required",
       });
     }
 
     let account;
 
     if (role === "user") {
-      account = await User.findOne({ email });
+      account = await User.findOne({ phoneNumber });
     } else if (role === "employee") {
-      account = await Employee.findOne({ email });
+      account = await Employee.findOne({ phoneNumber });
     } else {
       return res.status(400).json({ message: "Invalid role" });
     }
