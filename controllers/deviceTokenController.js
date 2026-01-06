@@ -2,8 +2,7 @@ const DeviceToken = require('../models/deviceTokenModel');
 
 exports.createDeviceToken = async (req, res) => {
     try {
-        const { deviceToken, userType } = req.body;
-        const deviceType = req.headers.platform;
+        const { deviceToken, userType, deviceType } = req.body;
         const userId = req.user._id;
 
         if (!deviceToken || !deviceType || !userType) {
