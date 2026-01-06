@@ -316,7 +316,7 @@ exports.login = async (req, res) => {
     const isPasswordValid = await bcrypt.compare(password, account.password);
     if (!isPasswordValid) {
       return res.status(401).json({
-        message: "Invalid email or password",
+        message: "Invalid phone or password",
       });
     }
 
