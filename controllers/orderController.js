@@ -3,6 +3,7 @@ const Cart = require('../models/cartModel');
 const Payment = require('../models/paymentModel');
 const Task = require('../models/taskModel');
 const Employee = require('../models/employeeModel');
+const Coupon = require('../models/couponModel');
 const generateInvoicePDF = require("../utils/generateInvoicePDF");
 const sendInvoiceEmail = require("../utils/sendInvoiceEmail");
 const path = require("path");
