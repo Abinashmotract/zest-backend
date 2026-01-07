@@ -291,20 +291,27 @@ exports.resendOtp = async (req, res) => {
 
 exports.login = async (req, res) => {
   try {
-    const { phoneNumber, password, role, longitude, latitude } = req.body;
+    const { email, phoneNumber, password, role, longitude, latitude } = req.body;
 
-    if (!phoneNumber || !password || !role) {
+    if (!password || !role) {
       return res.status(400).json({
-        message: "Phone number, password and role are required",
+        message: "Password and role are required",
+      });
+    }
+
+    if ((!email && !phoneNumber) || (email && phoneNumber)) {
+      return res.status(400).json({
+        message: "Provide either email or phone number (not both)",
       });
     }
 
     let account;
+    const query = email ? { email } : { phoneNumber };
 
     if (role === "user") {
-      account = await User.findOne({ phoneNumber });
+      account = await User.findOne(query);
     } else if (role === "employee") {
-      account = await Employee.findOne({ phoneNumber });
+      account = await Employee.findOne(query);
     } else {
       return res.status(400).json({ message: "Invalid role" });
     }
@@ -316,25 +323,22 @@ exports.login = async (req, res) => {
     const isPasswordValid = await bcrypt.compare(password, account.password);
     if (!isPasswordValid) {
       return res.status(401).json({
-        message: "Invalid phone or password",
+        message: "Invalid credentials",
       });
     }
 
     if (role === "user" && account.userStatus !== "active") {
       return res.status(403).json({
-        message:
-          "Your account has been suspended. Please contact support for assistance.",
+        message: "Your account has been suspended. Please contact support.",
       });
     }
 
     if (role === "employee" && account.employeeStatus !== "active") {
       return res.status(403).json({
-        message:
-          "Your account has been suspended. Please contact support for assistance.",
+        message: "Your account has been suspended. Please contact support.",
       });
     }
 
-    // ✅ Phone verification for users
     if (role === "user" && !account.isVerified) {
       const otp = generateOTP();
       const expiry = new Date(Date.now() + 15 * 60 * 1000);
@@ -356,21 +360,20 @@ exports.login = async (req, res) => {
       });
     }
 
-    // ✅ Location update (optional)
     if (role === "user" && longitude && latitude) {
-      const parsedLon = parseFloat(longitude);
-      const parsedLat = parseFloat(latitude);
+      const lon = parseFloat(longitude);
+      const lat = parseFloat(latitude);
 
-      if (!isNaN(parsedLon) && !isNaN(parsedLat)) {
-        let initialAddress = await Address.findOne({ userId: account._id })
+      if (!isNaN(lon) && !isNaN(lat)) {
+        let address = await Address.findOne({ userId: account._id })
           .sort({ createdAt: 1 });
 
-        if (initialAddress) {
-          initialAddress.currentAddress = {
+        if (address) {
+          address.currentAddress = {
             type: "Point",
-            coordinates: [parsedLon, parsedLat],
+            coordinates: [lon, lat],
           };
-          await initialAddress.save();
+          await address.save();
         } else {
           await Address.create({
             userId: account._id,
@@ -378,16 +381,15 @@ exports.login = async (req, res) => {
             addressType: "Home",
             currentAddress: {
               type: "Point",
-              coordinates: [parsedLon, parsedLat],
+              coordinates: [lon, lat],
             },
           });
         }
       }
     }
 
-    // ✅ Tokens
     const accessToken = jwt.sign(
-      { id: account._id, email: account.email, role },
+      { id: account._id, role },
       getSecret("JWT_SECRET"),
       { expiresIn: "7d" }
     );
