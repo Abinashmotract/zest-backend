@@ -868,10 +868,11 @@ exports.getOrdersByEmployee = async (req, res) => {
     const { employeeId } = req.params;
 
     const orders = await Order.find({
+      orderStatus: { $ne: "delivered" }, // ❌ exclude delivered orders
       $or: [
         { pickupEmployee: employeeId },
-        { deliveryEmployee: employeeId }
-      ]
+        { deliveryEmployee: employeeId },
+      ],
     })
       .populate("userId")
       .populate("items.categoryId")
@@ -880,13 +881,21 @@ exports.getOrdersByEmployee = async (req, res) => {
       .sort({ createdAt: -1 });
 
     if (!orders || orders.length === 0) {
-      return res.status(404).json({ message: 'No orders found for this employee' });
+      return res
+        .status(404)
+        .json({ message: "No active orders found for this employee" });
     }
 
-    res.status(200).json({ message: 'Orders retrieved successfully', orders });
+    res.status(200).json({
+      message: "Orders retrieved successfully",
+      orders,
+    });
   } catch (error) {
-    console.error('Error retrieving orders by employee:', error);
-    res.status(500).json({ message: 'Internal Server Error', error });
+    console.error("Error retrieving orders by employee:", error);
+    res.status(500).json({
+      message: "Internal Server Error",
+      error: error.message,
+    });
   }
 };
 
