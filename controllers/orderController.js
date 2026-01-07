@@ -94,13 +94,13 @@ exports.bookPickup = async (req, res) => {
     await sendUserNotification({
       receiverId: userId,
       title: "Pickup Scheduled Successfully",
-      body: `Your pickup #${order._id} has been scheduled and is currently in process.`,
+      body: `Your pickup has been scheduled and is currently in process.`,
       notificationType: "PICKUP_SCHEDULED",
     });
 
     await sendAdminNotification({
       title:"New Order",
-      body:`A new order has been scheduled ${order._id}`,
+      body:`A new order has been scheduled for Pickup`,
       notificationType:"ORDER_RECEIVED"
     })
 
@@ -638,38 +638,38 @@ exports.updateOrderStatus = async (req, res) => {
     const statusNotificationMap = {
       "pickup-scheduled": {
         title: "Pickup Scheduled",
-        userBody: `Your pickup for order #${order._id} has been scheduled.`,
-        adminBody: `Pickup scheduled for order #${order._id}.`,
+        userBody: `Your pickup for order has been scheduled.`,
+        adminBody: `Pickup scheduled for order .`,
         type: "ORDER_PICKUP_SCHEDULED",
       },
       "picked-up": {
         title: "Order Picked Up",
-        userBody: `Your order #${order._id} has been picked up successfully.`,
-        adminBody: `Order #${order._id} has been picked up.`,
+        userBody: `Your order has been picked up successfully.`,
+        adminBody: `Order has been picked up.`,
         type: "ORDER_PICKED_UP",
       },
       "in-process": {
         title: "Order In Process",
-        userBody: `Your order #${order._id} is currently being processed.`,
-        adminBody: `Order #${order._id} moved to processing.`,
+        userBody: `Your order is currently being processed.`,
+        adminBody: `Order has been moved to processing.`,
         type: "ORDER_IN_PROCESS",
       },
       "out-for-delivery": {
         title: "Out for Delivery",
-        userBody: `Your order #${order._id} is out for delivery.`,
-        adminBody: `Order #${order._id} is out for delivery.`,
+        userBody: `Your orderis out for delivery.`,
+        adminBody: `Order is out for delivery.`,
         type: "ORDER_OUT_FOR_DELIVERY",
       },
       "delivered": {
         title: "Order Delivered",
-        userBody: `Your order #${order._id} has been delivered successfully.`,
-        adminBody: `Order #${order._id} delivered successfully.`,
+        userBody: `Your order has been delivered successfully.`,
+        adminBody: `Order delivered successfully.`,
         type: "ORDER_DELIVERED",
       },
       "cancelled": {
         title: "Order Cancelled",
-        userBody: `Your order #${order._id} has been cancelled.`,
-        adminBody: `Order #${order._id} has been cancelled.`,
+        userBody: `Your order has been cancelled.`,
+        adminBody: `Order has been cancelled.`,
         type: "ORDER_CANCELLED",
       },
     };
