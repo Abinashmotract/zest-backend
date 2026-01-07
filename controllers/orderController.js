@@ -631,6 +631,32 @@ exports.updateOrderStatus = async (req, res) => {
     if (!order) {
       return res.status(404).json({ message: "Order not found" });
     }
+    const statusFlow = [
+      "pickup-scheduled",
+      "picked-up",
+      "in-process",
+      "out-for-delivery",
+      "delivered",
+    ];
+
+    const currentIndex = statusFlow.indexOf(order.orderStatus);
+    const newIndex = statusFlow.indexOf(status);
+
+    if (
+      newIndex !== -1 &&
+      currentIndex !== -1 &&
+      newIndex < currentIndex
+    ) {
+      return res.status(400).json({
+        message: `Order cannot move from '${order.orderStatus}' to '${status}'`,
+      });
+    }
+
+    if (order.orderStatus === "delivered") {
+      return res.status(400).json({
+        message: "Delivered orders cannot be updated",
+      });
+    }
 
     order.orderStatus = status;
     await order.save();
@@ -638,38 +664,38 @@ exports.updateOrderStatus = async (req, res) => {
     const statusNotificationMap = {
       "pickup-scheduled": {
         title: "Pickup Scheduled",
-        userBody: `Your pickup for order has been scheduled.`,
-        adminBody: `Pickup scheduled for order .`,
+        userBody: "Your pickup for order has been scheduled.",
+        adminBody: "Pickup scheduled for order.",
         type: "ORDER_PICKUP_SCHEDULED",
       },
       "picked-up": {
         title: "Order Picked Up",
-        userBody: `Your order has been picked up successfully.`,
-        adminBody: `Order has been picked up.`,
+        userBody: "Your order has been picked up successfully.",
+        adminBody: "Order has been picked up.",
         type: "ORDER_PICKED_UP",
       },
       "in-process": {
         title: "Order In Process",
-        userBody: `Your order is currently being processed.`,
-        adminBody: `Order has been moved to processing.`,
+        userBody: "Your order is currently being processed.",
+        adminBody: "Order has been moved to processing.",
         type: "ORDER_IN_PROCESS",
       },
       "out-for-delivery": {
         title: "Out for Delivery",
-        userBody: `Your orderis out for delivery.`,
-        adminBody: `Order is out for delivery.`,
+        userBody: "Your order is out for delivery.",
+        adminBody: "Order is out for delivery.",
         type: "ORDER_OUT_FOR_DELIVERY",
       },
       "delivered": {
         title: "Order Delivered",
-        userBody: `Your order has been delivered successfully.`,
-        adminBody: `Order delivered successfully.`,
+        userBody: "Your order has been delivered successfully.",
+        adminBody: "Order delivered successfully.",
         type: "ORDER_DELIVERED",
       },
       "cancelled": {
         title: "Order Cancelled",
-        userBody: `Your order has been cancelled.`,
-        adminBody: `Order has been cancelled.`,
+        userBody: "Your order has been cancelled.",
+        adminBody: "Order has been cancelled.",
         type: "ORDER_CANCELLED",
       },
     };
@@ -705,6 +731,7 @@ exports.updateOrderStatus = async (req, res) => {
     });
   }
 };
+
 
 
 exports.getOrderById = async (req, res) => {
