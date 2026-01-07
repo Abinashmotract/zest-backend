@@ -27,18 +27,25 @@ exports.createServiceCategory = async (req, res) => {
 
 
 exports.getAllServiceCategories = async (req, res) => {
-    try {
-        const categories = await serviceCategory.find();
-        res.status(200).json({
-            message: "Service Categories retrieved successfully",
-            categories,
-        });
-    }
-    catch (err) {
-        console.error("Get All Service Categories Error:", err);
-        res.status(500).json({ message: "Server Error" });
-    }
+  try {
+    const { search = "" } = req.query;
+
+    const filter = search
+      ? { categoryName: { $regex: search, $options: "i" } }
+      : {};
+
+    const categories = await serviceCategory.find(filter);
+
+    res.status(200).json({
+      message: "Service Categories retrieved successfully",
+      categories,
+    });
+  } catch (err) {
+    console.error("Get All Service Categories Error:", err);
+    res.status(500).json({ message: "Server Error" });
+  }
 };
+
 
 exports.deleteServiceCategory = async (req, res) => {
     try {
