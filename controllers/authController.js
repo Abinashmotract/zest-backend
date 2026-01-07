@@ -40,12 +40,12 @@ exports.register = async (req, res) => {
       return res.status(400).json({ message: "Invalid email format." });
     }
 
-    const phoneRegex = /^[0-9]{10}$/;
-    if (!phoneRegex.test(phoneNumber)) {
-      return res.status(400).json({
-        message: "Phone number must be exactly 10 digits.",
-      });
-    }
+    // const phoneRegex = /^[0-9]{10}$/;
+    // if (!phoneRegex.test(phoneNumber)) {
+    //   return res.status(400).json({
+    //     message: "Phone number must be exactly 10 digits.",
+    //   });
+    // }
 
     const passwordRegex =
       /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
