@@ -17,7 +17,7 @@ exports.bookPickup = async (req, res) => {
       pickupAddressId,
       deliveryAddressId,
       scheduledPickupDate,
-      scheduledPickupTimeSlot
+      scheduledPickupTimeSlot,
     } = req.body;
 
     const cart = await Cart.findOne({ userId }).populate(
@@ -78,7 +78,7 @@ exports.bookPickup = async (req, res) => {
     if (appliedCoupon) {
       await Coupon.findByIdAndUpdate(appliedCoupon, {
         $addToSet: { usedBy: userId },
-        $inc: { usageCount: 1 }
+        $inc: { usageCount: 1 },
       });
     }
 
@@ -87,24 +87,23 @@ exports.bookPickup = async (req, res) => {
       {
         selectedCategories: [],
         appliedCoupon: null,
-        discountAmount: 0
+        discountAmount: 0,
       }
     );
 
     await sendUserNotification({
       receiverId: userId,
       title: "Pickup Scheduled Successfully",
-      body: `Your pickup has been scheduled and is currently in process.`,
+      body: "Your pickup has been scheduled and is currently in process.",
       notificationType: "PICKUP_SCHEDULED",
+      orderId: order._id,
     });
 
     await sendAdminNotification({
-      title:"New Order",
-      body:`A new order has been scheduled for Pickup`,
-      notificationType:"ORDER_RECEIVED"
-    })
-
-
+      title: "New Order",
+      body: "A new order has been scheduled for Pickup",
+      notificationType: "ORDER_RECEIVED",
+    });
 
     return res.status(201).json({
       message: "Pickup booked successfully",
@@ -130,16 +129,19 @@ exports.updateOrderPricing = async (req, res) => {
       return res.status(404).json({ message: "Order not found" });
     }
 
-    if (order.orderStatus === 'delivered' || order.orderStatus === 'cancelled') {
+    if (
+      order.orderStatus === "delivered" ||
+      order.orderStatus === "cancelled"
+    ) {
       return res.status(400).json({
-        message: "Cannot update pricing for delivered or cancelled orders"
+        message: "Cannot update pricing for delivered or cancelled orders",
       });
     }
 
     order.priceHistory.push({
       previousAmount: order.finalAmount,
       updatedAmount: updatedAmount,
-      updatedAt: new Date()
+      updatedAt: new Date(),
     });
 
     order.finalAmount = updatedAmount;
@@ -154,18 +156,19 @@ exports.updateOrderPricing = async (req, res) => {
       await payment.save();
     }
 
-     await sendUserNotification({
+    await sendUserNotification({
       receiverId: order.userId,
       title: "Order Price Updated",
-      body: `The final amount for your order #${order._id} has been updated to ₹${updatedAmount}. please contact Support for any Issues.`,
+      body: `The final amount for your order #${order._id} has been updated to ₹${updatedAmount}. Please contact support for any issues.`,
       notificationType: "ORDER_PRICE_UPDATED",
+      orderId: order._id,
     });
 
     await sendAdminNotification({
       title: "Order Price Updated",
-      body: `The final amount order #${order._id} has been updated to ${updatedAmount}.`,
+      body: `The final amount for order has been updated`,
       notificationType: "ORDER_UPDATED",
-    })
+    });
 
     res.status(200).json({
       success: true,
@@ -174,9 +177,12 @@ exports.updateOrderPricing = async (req, res) => {
     });
   } catch (error) {
     console.error("Error updating order pricing:", error);
-    res.status(500).json({ success: false, message: "Internal Server Error", error });
+    res
+      .status(500)
+      .json({ success: false, message: "Internal Server Error", error });
   }
 };
+
 
 exports.processPayment = async (req, res) => {
   try {
@@ -298,14 +304,14 @@ exports.assignEmployeePickup = async (req, res) => {
     if (!order.pickupAddress) {
       return res.status(400).json({
         success: false,
-        message: "Pickup cannot be assigned. This is an offline order."
+        message: "Pickup cannot be assigned. This is an offline order.",
       });
     }
 
     if (!order.scheduledPickupDate || !order.scheduledPickupTimeSlot) {
       return res.status(400).json({
         success: false,
-        message: "Order must have scheduled pickup date and time slot"
+        message: "Order must have scheduled pickup date and time slot",
       });
     }
 
@@ -342,6 +348,7 @@ exports.assignEmployeePickup = async (req, res) => {
       title: reassigned ? "Pickup Reassigned" : "New Pickup Assigned",
       body: `You have been assigned a pickup for Order #${order._id} on ${order.scheduledPickupDate} (${order.scheduledPickupTimeSlot}).`,
       notificationType: reassigned ? "PICKUP_REASSIGNED" : "PICKUP_ASSIGNED",
+      orderId: order._id, 
     });
 
     await sendUserNotification({
@@ -349,6 +356,7 @@ exports.assignEmployeePickup = async (req, res) => {
       title: "Pickup Executive Assigned",
       body: `Your pickup has been assigned to ${employee.fullName}. Pickup is scheduled for ${order.scheduledPickupDate} (${order.scheduledPickupTimeSlot}).`,
       notificationType: "PICKUP_EXECUTIVE_ASSIGNED",
+      orderId: order._id, 
     });
 
     await sendAdminNotification({
@@ -367,7 +375,6 @@ exports.assignEmployeePickup = async (req, res) => {
       order,
       reassigned,
     });
-
   } catch (error) {
     console.error("Error assigning pickup employee:", error);
     return res.status(500).json({
@@ -377,7 +384,6 @@ exports.assignEmployeePickup = async (req, res) => {
     });
   }
 };
-
 
 exports.assignDeliveryEmployee = async (req, res) => {
   try {
@@ -402,8 +408,10 @@ exports.assignDeliveryEmployee = async (req, res) => {
     }
 
     let reassigned = false;
+
     const finalScheduledDate =
       scheduledDate || order.scheduledDeliveryDate || new Date();
+
     const finalTimeSlot =
       timeSlot || order.scheduledDeliveryTimeSlot || "9:00 AM - 6:00 PM";
 
@@ -438,8 +446,9 @@ exports.assignDeliveryEmployee = async (req, res) => {
     await sendUserNotification({
       receiverId: employee._id,
       title: reassigned ? "Delivery Reassigned" : "New Delivery Assigned",
-      body: `You have been assigned a delivery for Order #${order._id} on ${finalScheduledDate} (${finalTimeSlot}).`,
+      body: `You have been assigned a delivery for Order on ${finalScheduledDate} (${finalTimeSlot}).`,
       notificationType: reassigned ? "DELIVERY_REASSIGNED" : "DELIVERY_ASSIGNED",
+      orderId: order._id, 
     });
 
     await sendUserNotification({
@@ -447,6 +456,7 @@ exports.assignDeliveryEmployee = async (req, res) => {
       title: "Delivery Executive Assigned",
       body: `Your order #${order._id} will be delivered by ${employee.fullName} on ${finalScheduledDate} (${finalTimeSlot}).`,
       notificationType: "DELIVERY_EXECUTIVE_ASSIGNED",
+      orderId: order._id,
     });
 
     await sendAdminNotification({
@@ -465,7 +475,6 @@ exports.assignDeliveryEmployee = async (req, res) => {
       order,
       reassigned,
     });
-
   } catch (error) {
     console.error("Error assigning delivery employee:", error);
     return res.status(500).json({
@@ -475,6 +484,7 @@ exports.assignDeliveryEmployee = async (req, res) => {
     });
   }
 };
+
 
 
 
@@ -579,18 +589,19 @@ exports.markPaymentReceived = async (req, res) => {
         receiverId: order.userId._id,
         title: isPartial ? "Partial Payment Received" : "Payment Received",
         body: isPartial
-          ? `We received ₹${paymentAmount} for your order #${order._id}. Remaining amount is ₹${finalAmount - paymentAmount}.`
-          : `Full payment of ₹${paymentAmount} has been received for your order #${order._id}. Thank you!`,
+          ? `We received ₹${paymentAmount} for your order. Remaining amount is ₹${finalAmount - paymentAmount}.`
+          : `Full payment of ₹${paymentAmount} has been received for your order. Thank you!`,
         notificationType: isPartial
           ? "PAYMENT_PARTIAL_RECEIVED"
           : "PAYMENT_RECEIVED",
+        orderId: order._id,
       });
 
       await sendAdminNotification({
         title: isPartial ? "Partial Payment Received" : "Payment Received",
         body: isPartial
-          ? `Partial payment of ₹${paymentAmount} received for order #${order._id}. Remaining ₹${finalAmount - paymentAmount}.`
-          : `Full payment of ₹${paymentAmount} received for order #${order._id}.`,
+          ? `Partial payment of ₹${paymentAmount} received for order. Remaining ₹${finalAmount - paymentAmount}.`
+          : `Full payment of ₹${paymentAmount} received for order.`,
         notificationType: isPartial
           ? "PAYMENT_PARTIAL_RECEIVED"
           : "PAYMENT_RECEIVED",
@@ -631,6 +642,7 @@ exports.updateOrderStatus = async (req, res) => {
     if (!order) {
       return res.status(404).json({ message: "Order not found" });
     }
+
     const statusFlow = [
       "pickup-scheduled",
       "picked-up",
@@ -642,11 +654,7 @@ exports.updateOrderStatus = async (req, res) => {
     const currentIndex = statusFlow.indexOf(order.orderStatus);
     const newIndex = statusFlow.indexOf(status);
 
-    if (
-      newIndex !== -1 &&
-      currentIndex !== -1 &&
-      newIndex < currentIndex
-    ) {
+    if (newIndex !== -1 && currentIndex !== -1 && newIndex < currentIndex) {
       return res.status(400).json({
         message: `Order cannot move from '${order.orderStatus}' to '${status}'`,
       });
@@ -708,6 +716,7 @@ exports.updateOrderStatus = async (req, res) => {
         title: notify.title,
         body: notify.userBody,
         notificationType: notify.type,
+        orderId: order._id,
       });
 
       await sendAdminNotification({
