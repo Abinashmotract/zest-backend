@@ -876,8 +876,7 @@ exports.getOrdersByEmployee = async (req, res) => {
   try {
     const { employeeId } = req.params;
 
-    const orders = await Order.find({
-      orderStatus: { $ne: "delivered" }, // ❌ exclude delivered orders
+    const orders = await Order.find({ 
       $or: [
         { pickupEmployee: employeeId },
         { deliveryEmployee: employeeId },
