@@ -666,6 +666,12 @@ exports.updateOrderStatus = async (req, res) => {
       });
     }
 
+    if(order.orderStatus === "cancelled") {
+      return res.status(400).json({
+        message: "Cancelled orders cannot be updated",
+      });
+    }
+
     order.orderStatus = status;
     await order.save();
 
