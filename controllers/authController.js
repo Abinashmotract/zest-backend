@@ -889,3 +889,64 @@ exports.resetPassword = async (req, res) => {
 };
 
 
+exports.refreshAccessToken = async (req, res) => {
+  try {
+    const { refreshToken } = req.body;
+
+    if (!refreshToken) {
+      return res.status(400).json({
+        success: false,
+        message: "Refresh token is required",
+      });
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(refreshToken, getSecret("JWT_REFRESH_SECRET"));
+    } catch (err) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid or expired refresh token",
+      });
+    }
+
+    const { id, role } = decoded;
+
+    let account;
+    if (role === "user") {
+      account = await User.findById(id);
+    } else if (role === "employee") {
+      account = await Employee.findById(id);
+    } else {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid role in refresh token",
+      });
+    }
+
+    if (!account || account.refreshToken !== refreshToken) {
+      return res.status(401).json({
+        success: false,
+        message: "Refresh token not recognized",
+      });
+    }
+
+    const newAccessToken = jwt.sign(
+      { id: account._id, role },
+      getSecret("JWT_SECRET"),
+      { expiresIn: "1d" }
+    );
+
+    return res.status(200).json({
+      success: true,
+      accessToken: newAccessToken,
+    });
+
+  } catch (err) {
+    console.error("Refresh Token Error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Server error while refreshing token",
+    });
+  }
+};

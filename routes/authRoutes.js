@@ -16,5 +16,6 @@ router.put('/updateUserPassword/:userId', verifyToken(['user']), auth.updateUser
 router.post('/forgotPassword', auth.forgotPassword);
 router.post('/resetPassword',auth.resetPassword);
 router.post('/logout', verifyToken(['user','employee','admin']), auth.logout)
+router.post('/refresh-token', auth.refreshAccessToken);
 
 module.exports = router;
