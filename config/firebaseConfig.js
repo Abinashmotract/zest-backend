@@ -1,5 +1,3 @@
-
-
 const {
   SecretsManagerClient,
   GetSecretValueCommand,
@@ -8,39 +6,44 @@ const {
 const admin = require("firebase-admin");
 
 const secretsManagerClient = new SecretsManagerClient({
-  region: 'eu-north-1',
+  region: "eu-north-1",
 });
 
-const getFirebaseCredentials = async () => {
-  try {
-    const command = new GetSecretValueCommand({ SecretId: "zest-firebase" });
-    const data = await secretsManagerClient.send(command);
-
-    if (!data.SecretString) {
-      throw new Error("No secret found in AWS Secrets Manager");
-    }
-    return JSON.parse(data.SecretString);
-  } catch (error) {
-    console.error("Failed to retrieve Firebase credentials", error);
-    return null;
-  }
+const getSecret = async (secretName) => {
+  const command = new GetSecretValueCommand({ SecretId: secretName });
+  const data = await secretsManagerClient.send(command);
+  if (!data.SecretString) throw new Error("Secret not found: " + secretName);
+  return JSON.parse(data.SecretString);
 };
 
+let userApp;
+let employeeApp;
+
 const initializeFirebase = async () => {
-  const serviceAccount = await getFirebaseCredentials();
-  if (!serviceAccount) {
-    throw new Error("Firebase service account not found in AWS Secrets Manager");
-  }
+  const userServiceAccount = await getSecret("zest-firebase");
+  userApp = admin.initializeApp(
+    {
+      credential: admin.credential.cert(userServiceAccount),
+    },
+    "USER_APP"
+  );
 
-  admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount),
-  });
+  const employeeServiceAccount = await getSecret("zest-employee-firebase");
+  employeeApp = admin.initializeApp(
+    {
+      credential: admin.credential.cert(employeeServiceAccount),
+    },
+    "EMPLOYEE_APP"
+  );
 
-  console.log("Firebase Initialized Successfully");
+  console.log("Both Firebase Apps Initialized");
 };
 
 initializeFirebase().catch((err) => {
   console.error("Firebase initialization failed", err);
 });
 
-module.exports = admin;
+module.exports = {
+  userMessaging: () => userApp.messaging(),
+  employeeMessaging: () => employeeApp.messaging(),
+};

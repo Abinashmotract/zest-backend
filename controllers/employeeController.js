@@ -5,7 +5,7 @@ const Order = require("../models/orderModel");
 const generateOTP = require("../utils/generateOTP");
 const sendEmail = require("../utils/sendEmail");
 const sendSMS = require("../utils/sendSMS");
-const { sendUserNotification } = require("../utils/notificationService");
+const { sendEmployeeNotification } = require("../utils/notificationService");
 const { sendAdminNotification } = require("../utils/adminNotificationService");
 const { getSecret } = require("../config/secrets");
 
@@ -72,7 +72,7 @@ exports.registerEmployee = async (req, res) => {
       htmlContent
     );
 
-    await sendUserNotification({
+    await sendEmployeeNotification({
       receiverId: newEmployee._id,
       title: "Welcome to Zest Dry Cleaners 🎉",
       body: `Hi ${fullName}, welcome to the team.`,

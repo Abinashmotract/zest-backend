@@ -7,7 +7,11 @@ const Coupon = require('../models/couponModel');
 const generateInvoicePDF = require("../utils/generateInvoicePDF");
 const sendInvoiceEmail = require("../utils/sendInvoiceEmail");
 const path = require("path");
-const { sendUserNotification } = require("../utils/notificationService");
+const { 
+  sendUserNotification, 
+  sendEmployeeNotification 
+} = require("../utils/notificationService");
+
 const { sendAdminNotification} = require("../utils/adminNotificationService");
 
 exports.bookPickup = async (req, res) => {
@@ -343,7 +347,7 @@ exports.assignEmployeePickup = async (req, res) => {
       await order.save();
     }
 
-    await sendUserNotification({
+    await sendEmployeeNotification({
       receiverId: employee._id,
       title: reassigned ? "Pickup Reassigned" : "New Pickup Assigned",
       body: `You have been assigned a pickup for Order #${order._id} on ${order.scheduledPickupDate} (${order.scheduledPickupTimeSlot}).`,
@@ -443,7 +447,7 @@ exports.assignDeliveryEmployee = async (req, res) => {
       await order.save();
     }
 
-    await sendUserNotification({
+    await sendEmployeeNotification({
       receiverId: employee._id,
       title: reassigned ? "Delivery Reassigned" : "New Delivery Assigned",
       body: `You have been assigned a delivery for Order on ${finalScheduledDate} (${finalTimeSlot}).`,
