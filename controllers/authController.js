@@ -2,6 +2,7 @@ const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const User = require("../models/userModel");
 const Address = require("../models/addressModel");
+const DeviceToken = require("../models/deviceTokenModel");
 const generateOTP = require("../utils/generateOTP");
 const sendSMS = require("../utils/sendSMS");
 const Employee = require("../models/employeeModel");
@@ -639,16 +640,28 @@ exports.googleLogin = async (req, res) => {
   }
 };
 
-
 exports.logout = async (req, res) => {
   try {
     const role = req.role;
     const account = req.user;
+    const { deviceToken } = req.body; // optional
+
     if (!role || !account) {
       return res.status(400).json({
         success: false,
         message: "Invalid request. User not authenticated.",
       });
+    }
+
+    if (deviceToken) {
+      try {
+        await DeviceToken.findOneAndDelete({
+          userId: account._id,
+          deviceToken: deviceToken
+        });
+      } catch (tokenErr) {
+        console.warn("Device token removal failed:", tokenErr.message);
+      }
     }
 
     if (role === "admin") {
