@@ -1,45 +1,65 @@
 const Cart = require("../models/cartModel");
-const ServiceCategory = require("../models/serviceCategoryModel");
+const SubCategory = require("../models/subCategoryModel");
+const Coupon = require("../models/couponModel");
+const mongoose = require("mongoose");
 
 exports.addToCart = async (req, res) => {
   try {
     const userId = req.user._id;
-    let { categoryId, quantity } = req.body;
+    const { subCategoryId, serviceId, quantity } = req.body;
 
-    if (!categoryId) {
-      return res.status(400).json({ message: "Category ID is required" });
+    if (!subCategoryId || !serviceId) {
+      return res.status(400).json({ message: "subCategoryId and serviceId are required" });
     }
 
-    quantity = Number(quantity) || 1;
+    if (!mongoose.Types.ObjectId.isValid(subCategoryId) || !mongoose.Types.ObjectId.isValid(serviceId)) {
+      return res.status(400).json({ message: "Invalid subCategoryId or serviceId" });
+    }
 
-    const category = await ServiceCategory.findById(categoryId);
-    if (!category) {
-      return res.status(404).json({ message: "Service category not found" });
+    const subCategory = await SubCategory.findById(subCategoryId);
+    if (!subCategory) {
+      return res.status(404).json({ message: "SubCategory not found" });
+    }
+
+    const service = subCategory.services.id(serviceId);
+    if (!service) {
+      return res.status(404).json({ message: "Service not found in this SubCategory" });
     }
 
     let cart = await Cart.findOne({ userId });
 
+    const qty = Number(quantity) || 1;
+
     if (!cart) {
       cart = new Cart({
         userId,
-        selectedCategories: [{ categoryId, quantity }],
+        items: [{ subCategoryId, serviceId, quantity: qty }]
       });
     } else {
-      const existingItem = cart.selectedCategories.find(
-        (item) => item.categoryId.toString() === categoryId
+      const existingItem = cart.items.find(
+        item =>
+          item.subCategoryId.toString() === subCategoryId &&
+          item.serviceId.toString() === serviceId
       );
 
       if (existingItem) {
-        existingItem.quantity += quantity; 
+        existingItem.quantity += qty;
       } else {
-        cart.selectedCategories.push({ categoryId, quantity });
+        cart.items.push({ subCategoryId, serviceId, quantity: qty });
       }
     }
+    cart.appliedCoupon = null;
+    cart.discountAmount = 0;
 
     await cart.save();
-    res.status(200).json({ message: "Cart updated successfully", cart });
+
+    res.status(200).json({
+      message: "Added to cart successfully",
+      cart
+    });
+
   } catch (error) {
-    console.error("Add to Cart Error:", error);
+    console.error("Add To Cart Error:", error);
     res.status(500).json({ message: "Server error" });
   }
 };
@@ -48,21 +68,51 @@ exports.getCart = async (req, res) => {
   try {
     const userId = req.user._id;
 
-    const cart = await Cart.findOne({ userId }).populate(
-      "selectedCategories.categoryId",
-      "categoryName description pricePerPiece estimatedDeliveryTime profileImage"
-    );
+    const cart = await Cart.findOne({ userId })
+      .populate("items.subCategoryId", "subCategoryName services");
 
-    if (!cart) {
-      return res.status(200).json({ message: "Cart is empty", cart: { selectedCategories: [] } });
+    if (!cart || cart.items.length === 0) {
+      return res.status(200).json({
+        message: "Cart is empty",
+        cart: [],
+        totalAmount: 0,
+        discountAmount: 0,
+        finalAmount: 0
+      });
     }
 
-    const totalAmount = cart.selectedCategories.reduce((total, item) => {
-      const price = item.categoryId?.pricePerPiece || 0;
-      return total + price * item.quantity;
-    }, 0);
+    let totalAmount = 0;
 
-    res.status(200).json({ cart, totalAmount });
+    const cartItems = cart.items.map(item => {
+      const subCat = item.subCategoryId;
+      const service = subCat.services.id(item.serviceId);
+
+      if (service) {
+        totalAmount += service.pricePerPiece * item.quantity;
+      }
+
+      return {
+        cartItemId: item._id,
+        subCategoryId: subCat._id,
+        subCategoryName: subCat.subCategoryName,
+        serviceId: service?._id,
+        serviceName: service?.serviceName,
+        pricePerPiece: service?.pricePerPiece,
+        estimatedDeliveryTime: service?.estimatedDeliveryTime,
+        quantity: item.quantity
+      };
+    });
+
+    const discountAmount = cart.discountAmount || 0;
+    const finalAmount = totalAmount - discountAmount;
+
+    res.status(200).json({
+      cart: cartItems,
+      totalAmount,
+      discountAmount,
+      finalAmount
+    });
+
   } catch (error) {
     console.error("Get Cart Error:", error);
     res.status(500).json({ message: "Server error" });
@@ -72,25 +122,35 @@ exports.getCart = async (req, res) => {
 exports.updateQuantity = async (req, res) => {
   try {
     const userId = req.user._id;
-    const { categoryId, quantity } = req.body;
+    const { subCategoryId, serviceId, quantity } = req.body;
 
-    if (!categoryId || quantity < 1) {
-      return res.status(400).json({ message: "Valid categoryId and quantity required" });
+    if (!subCategoryId || !serviceId || quantity < 1) {
+      return res.status(400).json({ message: "subCategoryId, serviceId and valid quantity required" });
     }
 
     const cart = await Cart.findOne({ userId });
     if (!cart) return res.status(404).json({ message: "Cart not found" });
 
-    const item = cart.selectedCategories.find(
-      (item) => item.categoryId.toString() === categoryId
+    const item = cart.items.find(
+      item =>
+        item.subCategoryId.toString() === subCategoryId &&
+        item.serviceId.toString() === serviceId
     );
 
     if (!item) return res.status(404).json({ message: "Item not found in cart" });
 
-    item.quantity = quantity;
+    item.quantity = Number(quantity);
+    
+    cart.appliedCoupon = null;
+    cart.discountAmount = 0;
+
     await cart.save();
 
-    res.status(200).json({ message: "Quantity updated successfully", cart });
+    res.status(200).json({
+      message: "Quantity updated successfully",
+      cart
+    });
+
   } catch (error) {
     console.error("Update Quantity Error:", error);
     res.status(500).json({ message: "Server error" });
@@ -100,21 +160,31 @@ exports.updateQuantity = async (req, res) => {
 exports.removeItem = async (req, res) => {
   try {
     const userId = req.user._id;
-    const { categoryId } = req.body;
+    const { subCategoryId, serviceId } = req.body;
 
-    if (!categoryId) {
-      return res.status(400).json({ message: "Category ID required" });
+    if (!subCategoryId || !serviceId) {
+      return res.status(400).json({ message: "subCategoryId and serviceId required" });
     }
 
     const cart = await Cart.findOne({ userId });
     if (!cart) return res.status(404).json({ message: "Cart not found" });
 
-    cart.selectedCategories = cart.selectedCategories.filter(
-      (item) => item.categoryId.toString() !== categoryId
+    cart.items = cart.items.filter(
+      item =>
+        !(item.subCategoryId.toString() === subCategoryId &&
+          item.serviceId.toString() === serviceId)
     );
 
+    cart.appliedCoupon = null;
+    cart.discountAmount = 0;
+
     await cart.save();
-    res.status(200).json({ message: "Item removed successfully", cart });
+
+    res.status(200).json({
+      message: "Item removed successfully",
+      cart
+    });
+
   } catch (error) {
     console.error("Remove Item Error:", error);
     res.status(500).json({ message: "Server error" });
@@ -125,13 +195,10 @@ exports.clearCart = async (req, res) => {
   try {
     const userId = req.user._id;
 
-    const cart = await Cart.findOne({ userId });
-    if (!cart) return res.status(404).json({ message: "Cart not found" });
-
-    cart.selectedCategories = [];
-    await cart.save();
+    await Cart.findOneAndDelete({ userId });
 
     res.status(200).json({ message: "Cart cleared successfully" });
+
   } catch (error) {
     console.error("Clear Cart Error:", error);
     res.status(500).json({ message: "Server error" });

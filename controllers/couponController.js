@@ -74,7 +74,6 @@ exports.deleteCoupon = async (req, res) => {
   }
 };
 
-
 exports.getAllCoupons = async (req, res) => {
   try {
     const coupons = await Coupon.find()
@@ -95,12 +94,7 @@ exports.applyCoupon = async (req, res) => {
     const { couponCode } = req.body;
     const userId = req.user._id;
 
-    const cart = await Cart.findOne({ userId }).populate("selectedCategories.categoryId");
-    if (!cart || cart.selectedCategories.length === 0) {
-      return res.status(400).json({ message: "Cart is empty" });
-    }
-
-    const coupon = await Coupon.findOne({ couponCode });
+    const coupon = await Coupon.findOne({ couponCode: couponCode.toUpperCase() });
     if (!coupon) {
       return res.status(404).json({ message: "Invalid coupon code" });
     }
@@ -114,10 +108,25 @@ exports.applyCoupon = async (req, res) => {
       return res.status(400).json({ message: "Coupon already used by you" });
     }
 
-    const totalAmount = cart.selectedCategories.reduce(
-      (sum, item) => sum + item.categoryId.pricePerPiece * item.quantity,
-      0
-    );
+    if (coupon.usageCount >= coupon.usageLimit) {
+      return res.status(400).json({ message: "Coupon usage limit exceeded" });
+    }
+
+    const cart = await Cart.findOne({ userId })
+      .populate("items.subCategoryId", "services");
+
+    if (!cart || cart.items.length === 0) {
+      return res.status(400).json({ message: "Cart is empty" });
+    }
+
+    let totalAmount = 0;
+
+    cart.items.forEach(item => {
+      const service = item.subCategoryId.services.id(item.serviceId);
+      if (service) {
+        totalAmount += service.pricePerPiece * item.quantity;
+      }
+    });
 
     const discountAmount = (totalAmount * coupon.percentageOff) / 100;
 
@@ -131,11 +140,12 @@ exports.applyCoupon = async (req, res) => {
       discountAmount,
       finalAmount: totalAmount - discountAmount
     });
+
   } catch (error) {
+    console.error("Apply Coupon Error:", error);
     res.status(500).json({ message: error.message });
   }
 };
-
 
 exports.getAvailableCoupons = async (req, res) => {
   try {
