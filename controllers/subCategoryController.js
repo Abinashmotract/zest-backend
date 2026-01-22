@@ -225,12 +225,12 @@ exports.deleteServiceFromSubCategory = async (req, res) => {
       return res.status(404).json({ message: "SubCategory not found" });
     }
 
-    const service = subCategory.services.id(serviceId);
-    if (!service) {
+    const serviceExists = subCategory.services.id(serviceId);
+    if (!serviceExists) {
       return res.status(404).json({ message: "Service not found" });
     }
 
-    service.remove();
+    subCategory.services.pull(serviceId);
     await subCategory.save();
 
     res.status(200).json({
