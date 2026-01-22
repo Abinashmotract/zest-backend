@@ -12,13 +12,5 @@ const serviceCategorySchema = new mongoose.Schema({
     profileImage: {
         type: String,
     },
-    pricePerPiece: {
-        type: Number,
-        required: true,
-    },
-    estimatedDeliveryTime: {
-        type: String,
-        required: true,
-    },
 }, { timestamps: true });
 module.exports = mongoose.model('ServiceCategory', serviceCategorySchema);

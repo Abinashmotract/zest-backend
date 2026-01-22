@@ -3,16 +3,14 @@ const fs = require("fs");
 
 exports.createServiceCategory = async (req, res) => {
   try {
-    const { categoryName, description, pricePerPiece, estimatedDeliveryTime } = req.body;
+    const { categoryName, description} = req.body;
 
     const profileImage = req.fileUrl || null;
 
     const newCategory = await serviceCategory.create({
       categoryName,
       description,
-      profileImage,
-      pricePerPiece,
-      estimatedDeliveryTime,
+      profileImage
     });
 
     res.status(201).json({

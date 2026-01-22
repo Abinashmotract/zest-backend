@@ -40,6 +40,7 @@ const startServer = async () => {
     app.use("/api/notification", require("./routes/notificationRoutes"));
     app.use("/api/faq", require("./routes/faqRoutes"));
     app.use("/api/support", require("./routes/supportRoutes"));
+    app.use("/api/subCategory", require("./routes/subCategoryRoutes"));
 
     app.get("/", (req, res) => {
       res.send("Zest dry cleaners Backend!");
