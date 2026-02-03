@@ -14,6 +14,7 @@ const startServer = async () => {
   try {
     await loadSecrets();
     await connectDB();
+    require("dotenv").config(); 
 
     const app = express();
 
@@ -41,10 +42,15 @@ const startServer = async () => {
     app.use("/api/faq", require("./routes/faqRoutes"));
     app.use("/api/support", require("./routes/supportRoutes"));
     app.use("/api/subCategory", require("./routes/subCategoryRoutes"));
+    app.use("/api/payment", require("./routes/paymentRoutes"))
 
     app.get("/", (req, res) => {
       res.send("Zest dry cleaners Backend!");
     });
+
+    console.log("Clover Merchant ID:", process.env.CLOVER_MERCHANT_ID);
+console.log("Clover Token Exists:", !!process.env.CLOVER_API_TOKEN);
+
 
     const PORT = getSecret("PORT") || 5000;
 

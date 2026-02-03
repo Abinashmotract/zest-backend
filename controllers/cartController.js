@@ -69,7 +69,10 @@ exports.getCart = async (req, res) => {
     const userId = req.user._id;
 
     const cart = await Cart.findOne({ userId })
-      .populate("items.subCategoryId", "subCategoryName services");
+      .populate({
+        path: "items.subCategoryId",
+        select: "subCategoryName profileImage services"
+      });
 
     if (!cart || cart.items.length === 0) {
       return res.status(200).json({
@@ -84,8 +87,8 @@ exports.getCart = async (req, res) => {
     let totalAmount = 0;
 
     const cartItems = cart.items.map(item => {
-      const subCat = item.subCategoryId;
-      const service = subCat.services.id(item.serviceId);
+      const subCat = item.subCategoryId; 
+      const service = subCat?.services?.id(item.serviceId);
 
       if (service) {
         totalAmount += service.pricePerPiece * item.quantity;
@@ -93,21 +96,21 @@ exports.getCart = async (req, res) => {
 
       return {
         cartItemId: item._id,
-        subCategoryId: subCat._id,
-        subCategoryName: subCat.subCategoryName,
+        subCategoryId: subCat?._id,
+        subCategoryName: subCat?.subCategoryName,
         serviceId: service?._id,
         serviceName: service?.serviceName,
         pricePerPiece: service?.pricePerPiece,
         estimatedDeliveryTime: service?.estimatedDeliveryTime,
         quantity: item.quantity,
-        image: subCat?.profileImage
+        image: subCat?.profileImage || null
       };
     });
 
     const discountAmount = cart.discountAmount || 0;
     const finalAmount = totalAmount - discountAmount;
 
-    res.status(200).json({
+    return res.status(200).json({
       cart: cartItems,
       totalAmount,
       discountAmount,
@@ -116,9 +119,10 @@ exports.getCart = async (req, res) => {
 
   } catch (error) {
     console.error("Get Cart Error:", error);
-    res.status(500).json({ message: "Server error" });
+    return res.status(500).json({ message: "Server error" });
   }
 };
+
 
 exports.updateQuantity = async (req, res) => {
   try {
