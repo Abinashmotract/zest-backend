@@ -99,7 +99,8 @@ exports.getCart = async (req, res) => {
         serviceName: service?.serviceName,
         pricePerPiece: service?.pricePerPiece,
         estimatedDeliveryTime: service?.estimatedDeliveryTime,
-        quantity: item.quantity
+        quantity: item.quantity,
+        image: subCat?.profileImage
       };
     });
 
