@@ -799,9 +799,9 @@ exports.getAllOrders = async (req, res) => {
 
     const query = {};
 
-    if (categoryId) {
-      query["items.categoryId"] = categoryId;
-    }
+   if (categoryId) {
+  query["items.subCategoryId"] = categoryId;
+}
 
     if (status) {
       query.orderStatus = status;
@@ -814,7 +814,7 @@ exports.getAllOrders = async (req, res) => {
       })
       .populate("pickupEmployee")
       .populate("deliveryEmployee")
-      .populate("items.categoryId")
+      .populate("items.subCategoryId")
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(parseInt(limit));
