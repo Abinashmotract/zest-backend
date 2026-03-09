@@ -960,7 +960,7 @@ exports.getAllPayments = async (req, res) => {
         path: "orderId",
         select: "totalAmount finalAmount orderStatus items",
         populate: {
-          path: "items.categoryId",
+           path: "items.subCategoryId",
           select: "name"
         }
       })
