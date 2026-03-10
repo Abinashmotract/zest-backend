@@ -246,7 +246,8 @@ const { sendAdminNotification } = require("../utils/adminNotificationService");
 //   }
 // };
 
-const stripe = require("../config/stripe");
+const getStripe = require("../config/stripe");
+const stripe = getStripe();
 
 exports.bookPickup = async (req, res) => {
   try {
