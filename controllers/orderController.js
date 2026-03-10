@@ -382,6 +382,7 @@ exports.bookPickup = async (req, res) => {
 
 return res.status(200).json({
   message: "Stripe payment session created",
+  paymentType,
   paymentUrl: session.url,
   orderId: order._id,
   stripeSessionId: session.id
