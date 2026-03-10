@@ -14,238 +14,6 @@ const {
 
 const { sendAdminNotification } = require("../utils/adminNotificationService");
 
-// exports.bookPickup = async (req, res) => {
-//   try {
-//     const {
-//       userId,
-//       pickupAddressId,
-//       deliveryAddressId,
-//       scheduledPickupDate,
-//       scheduledPickupTimeSlot,
-//     } = req.body;
-
-//     const cart = await Cart.findOne({ userId }).populate(
-//       "selectedCategories.categoryId"
-//     );
-
-//     if (!cart || cart.selectedCategories.length === 0) {
-//       return res.status(400).json({ message: "Cart is empty" });
-//     }
-
-//     const items = cart.selectedCategories.map((item) => ({
-//       categoryId: item.categoryId._id,
-//       quantity: item.quantity,
-//       pricePerPiece: item.categoryId.pricePerPiece,
-//       totalPrice: item.categoryId.pricePerPiece * item.quantity,
-//     }));
-
-//     const totalAmount = items.reduce(
-//       (sum, item) => sum + item.totalPrice,
-//       0
-//     );
-
-//     let finalAmount = totalAmount;
-//     let discountAmount = 0;
-//     let appliedCoupon = null;
-
-//     if (cart.appliedCoupon && cart.discountAmount > 0) {
-//       discountAmount = cart.discountAmount;
-//       finalAmount = Math.max(totalAmount - discountAmount, 0);
-//       appliedCoupon = cart.appliedCoupon;
-//     }
-
-//     const order = await Order.create({
-//       userId,
-//       items,
-//       totalAmount,
-//       finalAmount,
-//       pickupAddress: pickupAddressId,
-//       deliveryAddress: deliveryAddressId,
-//       scheduledPickupDate,
-//       scheduledPickupTimeSlot,
-//       paymentMethod: "cash-on-delivery",
-//       paymentStatus: "pending",
-//       orderStatus: "pickup-scheduled",
-//     });
-
-//     await Payment.create({
-//       userId,
-//       orderId: order._id,
-//       amount: finalAmount,
-//       paidAmount: 0,
-//       dueAmount: finalAmount,
-//       paymentMethod: "cash-on-delivery",
-//       paymentStatus: "pending",
-//       invoiceNumber: `TEMP-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
-//     });
-
-//     if (appliedCoupon) {
-//       await Coupon.findByIdAndUpdate(appliedCoupon, {
-//         $addToSet: { usedBy: userId },
-//         $inc: { usageCount: 1 },
-//       });
-//     }
-
-//     await Cart.findOneAndUpdate(
-//       { userId },
-//       {
-//         selectedCategories: [],
-//         appliedCoupon: null,
-//         discountAmount: 0,
-//       }
-//     );
-
-//     await sendUserNotification({
-//       receiverId: userId,
-//       title: "Pickup Scheduled Successfully",
-//       body: "Your pickup has been scheduled and is currently in process.",
-//       notificationType: "PICKUP_SCHEDULED",
-//       orderId: order._id,
-//     });
-
-//     await sendAdminNotification({
-//       title: "New Order",
-//       body: "A new order has been scheduled for Pickup",
-//       notificationType: "ORDER_RECEIVED",
-//     });
-
-//     return res.status(201).json({
-//       message: "Pickup booked successfully",
-//       order,
-//     });
-//   } catch (error) {
-//     console.error("Error booking pickup:", error);
-//     res.status(500).json({
-//       message: "Internal Server Error",
-//       error,
-//     });
-//   }
-// };
-
-// exports.bookPickup = async (req, res) => {
-//   try {
-//     const {
-//       userId,
-//       pickupAddressId,
-//       deliveryAddressId,
-//       scheduledPickupDate,
-//       scheduledPickupTimeSlot,
-//     } = req.body;
-
-//     const cart = await Cart.findOne({ userId })
-//       .populate("items.subCategoryId");
-
-//     if (!cart || cart.items.length === 0) {
-//       return res.status(400).json({ message: "Cart is empty" });
-//     }
-
-//     const items = cart.items.map((item) => {
-
-//       const service = item.subCategoryId.services.find(
-//         (s) => s._id.toString() === item.serviceId.toString()
-//       );
-
-//       if (!service) {
-//         throw new Error("Service not found");
-//       }
-
-//       return {
-//         subCategoryId: item.subCategoryId._id,
-//         serviceId: service._id,
-//         serviceName: service.serviceName,
-//         pricePerPiece: service.pricePerPiece,
-//         quantity: item.quantity,
-//         totalPrice: service.pricePerPiece * item.quantity,
-//         estimatedDeliveryTime: service.estimatedDeliveryTime
-//       };
-//     });
-
-//     const totalAmount = items.reduce(
-//       (sum, item) => sum + item.totalPrice,
-//       0
-//     );
-
-//     let finalAmount = totalAmount;
-//     let discountAmount = 0;
-//     let appliedCoupon = null;
-
-//     if (cart.appliedCoupon && cart.discountAmount > 0) {
-//       discountAmount = cart.discountAmount;
-//       finalAmount = Math.max(totalAmount - discountAmount, 0);
-//       appliedCoupon = cart.appliedCoupon;
-//     }
-
-//     const order = await Order.create({
-//       userId,
-//       items,
-//       totalAmount,
-//       discountAmount,
-//       finalAmount,
-//       appliedCoupon,
-//       pickupAddress: pickupAddressId,
-//       deliveryAddress: deliveryAddressId,
-//       scheduledPickupDate,
-//       scheduledPickupTimeSlot,
-//       paymentMethod: "cash-on-delivery",
-//       paymentStatus: "pending",
-//       orderStatus: "pickup-scheduled",
-//     });
-
-//     await Payment.create({
-//       userId,
-//       orderId: order._id,
-//       amount: finalAmount,
-//       paidAmount: 0,
-//       dueAmount: finalAmount,
-//       paymentMethod: "cash-on-delivery",
-//       paymentStatus: "pending",
-//       invoiceNumber: `TEMP-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
-//     });
-
-//     if (appliedCoupon) {
-//       await Coupon.findByIdAndUpdate(appliedCoupon, {
-//         $addToSet: { usedBy: userId },
-//         $inc: { usageCount: 1 },
-//       });
-//     }
-
-//     await Cart.findOneAndUpdate(
-//       { userId },
-//       {
-//         items: [],
-//         appliedCoupon: null,
-//         discountAmount: 0,
-//       }
-//     );
-
-//     await sendUserNotification({
-//       receiverId: userId,
-//       title: "Pickup Scheduled Successfully",
-//       body: "Your pickup has been scheduled and is currently in process.",
-//       notificationType: "PICKUP_SCHEDULED",
-//       orderId: order._id,
-//     });
-
-//     await sendAdminNotification({
-//       title: "New Order",
-//       body: "A new order has been scheduled for Pickup",
-//       notificationType: "ORDER_RECEIVED",
-//     });
-
-//     return res.status(201).json({
-//       message: "Pickup booked successfully",
-//       order,
-//     });
-
-//   } catch (error) {
-//     console.error("Error booking pickup:", error);
-//     res.status(500).json({
-//       message: "Internal Server Error",
-//       error,
-//     });
-//   }
-// };
-
 const getStripe = require("../config/stripe");
 const stripe = getStripe();
 
@@ -257,7 +25,7 @@ exports.bookPickup = async (req, res) => {
       deliveryAddressId,
       scheduledPickupDate,
       scheduledPickupTimeSlot,
-      paymentType, // cod OR prepaid
+      paymentType,
     } = req.body;
 
     const cart = await Cart.findOne({ userId }).populate("items.subCategoryId");
@@ -268,7 +36,7 @@ exports.bookPickup = async (req, res) => {
 
     const items = cart.items.map((item) => {
       const service = item.subCategoryId.services.find(
-        (s) => s._id.toString() === item.serviceId.toString(),
+        (s) => s._id.toString() === item.serviceId.toString()
       );
 
       if (!service) throw new Error("Service not found");
@@ -334,26 +102,8 @@ exports.bookPickup = async (req, res) => {
       invoiceNumber: `TEMP-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
     });
 
-    /*
-    ==================================
-    CASH ON DELIVERY FLOW (same)
-    ==================================
-    */
-
-    // if (paymentType === "cod") {
-    //   await Cart.findOneAndUpdate(
-    //     { userId },
-    //     { items: [], appliedCoupon: null, discountAmount: 0 },
-    //   );
-
-    //   return res.status(201).json({
-    //     message: "Pickup booked successfully (COD)",
-    //     order,
-    //   });
-    // }
 
     if (paymentType === "cod" || paymentType === "cash-on-delivery") {
-      // clear cart for this user
       await Cart.updateOne(
         { userId },
         {
@@ -362,7 +112,7 @@ exports.bookPickup = async (req, res) => {
             appliedCoupon: null,
             discountAmount: 0,
           },
-        },
+        }
       );
 
       return res.status(201).json({
@@ -373,13 +123,9 @@ exports.bookPickup = async (req, res) => {
       });
     }
 
-    /*
-    ==================================
-    PREPAID FLOW (Stripe)
-    ==================================
-    */
 
-    const line_items = items.map((item) => ({
+
+    let line_items = items.map((item) => ({
       price_data: {
         currency: "usd",
         product_data: {
@@ -390,11 +136,24 @@ exports.bookPickup = async (req, res) => {
       quantity: item.quantity,
     }));
 
+    // Apply discount safely (Stripe does not allow negative amounts)
+    if (discountAmount > 0 && line_items.length > 0) {
+      const discountCents = Math.round(discountAmount * 100);
+
+      const firstItemTotal =
+        line_items[0].price_data.unit_amount * line_items[0].quantity;
+
+      const adjustedTotal = Math.max(firstItemTotal - discountCents, 0);
+
+      line_items[0].price_data.unit_amount = Math.round(
+        adjustedTotal / line_items[0].quantity
+      );
+    }
+
     const session = await stripe.checkout.sessions.create({
       payment_method_types: ["card"],
       line_items,
       mode: "payment",
-
       success_url: `https://yourfrontend.com/payment-success?orderId=${order._id}`,
       cancel_url: `https://yourfrontend.com/payment-cancel?orderId=${order._id}`,
     });
