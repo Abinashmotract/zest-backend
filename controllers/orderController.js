@@ -1136,7 +1136,7 @@ exports.getOrdersByUser = async (req, res) => {
   try {
     const { userId } = req.params;
     const orders = await Order.find({ userId })
-      .populate("items.categoryId")
+      .populate("items.subCategoryId")
       .populate("pickupEmployee")
       .populate("deliveryEmployee")
       .populate("pickupAddress")
