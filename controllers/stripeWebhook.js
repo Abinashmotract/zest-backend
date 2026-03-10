@@ -72,15 +72,14 @@
 
 // };
 
-
 const getStripe = require("../config/stripe");
 const { getSecret } = require("../config/secrets");
 
 const Payment = require("../models/paymentModel");
 const Order = require("../models/orderModel");
+const Cart = require("../models/cartModel");
 
 exports.stripeWebhook = async (req, res) => {
-
   const stripe = getStripe();
 
   const sig = req.headers["stripe-signature"];
@@ -89,7 +88,6 @@ exports.stripeWebhook = async (req, res) => {
   let paymentIntentId = null;
 
   try {
-
     /*
     ====================================
     REAL STRIPE WEBHOOK
@@ -97,26 +95,21 @@ exports.stripeWebhook = async (req, res) => {
     */
 
     if (sig) {
-
       const webhookSecret = getSecret("STRIPE_WEBHOOK_SECRET");
 
       const event = stripe.webhooks.constructEvent(
         req.body,
         sig,
-        webhookSecret
+        webhookSecret,
       );
 
       if (event.type === "checkout.session.completed") {
-
         const session = event.data.object;
 
         stripeSessionId = session.id;
         paymentIntentId = session.payment_intent;
-
       }
-
     } else {
-
       /*
       ====================================
       POSTMAN MANUAL TEST
@@ -129,10 +122,9 @@ exports.stripeWebhook = async (req, res) => {
 
       if (!stripeSessionId) {
         return res.status(400).json({
-          message: "stripeSessionId required"
+          message: "stripeSessionId required",
         });
       }
-
     }
 
     /*
@@ -145,7 +137,7 @@ exports.stripeWebhook = async (req, res) => {
 
     if (!payment) {
       return res.status(404).json({
-        message: "Payment record not found"
+        message: "Payment record not found",
       });
     }
 
@@ -159,25 +151,35 @@ exports.stripeWebhook = async (req, res) => {
 
     await payment.save();
 
-    await Order.findByIdAndUpdate(
-      payment.orderId,
-      { paymentStatus: "paid" }
+    await Order.findByIdAndUpdate(payment.orderId, { paymentStatus: "paid" });
+
+    /*
+====================================
+CLEAR USER CART AFTER PAYMENT SUCCESS
+====================================
+*/
+
+    await Cart.updateOne(
+      { userId: payment.userId },
+      {
+        $set: {
+          items: [],
+          appliedCoupon: null,
+          discountAmount: 0,
+        },
+      },
     );
 
     console.log("✅ Payment + Order updated successfully");
 
     return res.json({
-      message: "Payment updated successfully"
+      message: "Payment updated successfully",
     });
-
   } catch (error) {
-
     console.error("❌ Webhook error:", error);
 
     return res.status(500).json({
-      message: "Webhook processing failed"
+      message: "Webhook processing failed",
     });
-
   }
-
 };
