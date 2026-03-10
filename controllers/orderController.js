@@ -328,7 +328,8 @@ exports.bookPickup = async (req, res) => {
       amount: finalAmount,
       paidAmount: 0,
       dueAmount: finalAmount,
-      paymentMethod: paymentMethod === "prepaid" ? "credit-card" : "cash-on-delivery",
+      paymentMethod:
+        paymentMethod === "prepaid" ? "credit-card" : "cash-on-delivery",
       paymentStatus: "pending",
       invoiceNumber: `TEMP-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
     });
@@ -339,14 +340,35 @@ exports.bookPickup = async (req, res) => {
     ==================================
     */
 
-    if (paymentType === "cod") {
-      await Cart.findOneAndUpdate(
+    // if (paymentType === "cod") {
+    //   await Cart.findOneAndUpdate(
+    //     { userId },
+    //     { items: [], appliedCoupon: null, discountAmount: 0 },
+    //   );
+
+    //   return res.status(201).json({
+    //     message: "Pickup booked successfully (COD)",
+    //     order,
+    //   });
+    // }
+
+    if (paymentType === "cod" || paymentType === "cash-on-delivery") {
+      // clear cart for this user
+      await Cart.updateOne(
         { userId },
-        { items: [], appliedCoupon: null, discountAmount: 0 },
+        {
+          $set: {
+            items: [],
+            appliedCoupon: null,
+            discountAmount: 0,
+          },
+        },
       );
 
       return res.status(201).json({
         message: "Pickup booked successfully (COD)",
+        paymentType: "cash-on-delivery",
+        orderId: order._id,
         order,
       });
     }
@@ -380,13 +402,13 @@ exports.bookPickup = async (req, res) => {
     payment.stripeSessionId = session.id;
     await payment.save();
 
-return res.status(200).json({
-  message: "Stripe payment session created",
-  paymentType,
-  paymentUrl: session.url,
-  orderId: order._id,
-  stripeSessionId: session.id
-});
+    return res.status(200).json({
+      message: "Stripe payment session created",
+      paymentType,
+      paymentUrl: session.url,
+      orderId: order._id,
+      stripeSessionId: session.id,
+    });
   } catch (error) {
     console.error("Error booking pickup:", error);
 
