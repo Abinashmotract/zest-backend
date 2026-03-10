@@ -12,6 +12,13 @@ const paymentSchema = new mongoose.Schema({
     invoiceUrl: { type: String },
     invoiceNumber: { type: String, unique: false, sparse: true },
     transactionId: { type: String, unique: false },
+   stripeSessionId: {
+  type: String
+},
+
+stripePaymentIntentId: {
+  type: String
+},
     payments: [
         {
             paid: Number,

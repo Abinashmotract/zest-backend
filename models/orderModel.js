@@ -97,11 +97,11 @@ const orderSchema = new mongoose.Schema({
   scheduledPickupDate: { type: Date },
   scheduledPickupTimeSlot: { type: String },
 
-  paymentMethod: { 
-    type: String, 
-    enum: ['cash-on-delivery', 'credit-card', 'debit-card', 'wallet'], 
-    default: 'cash-on-delivery' 
-  },
+ paymentMethod: { 
+  type: String, 
+  enum: ['cash-on-delivery', 'prepaid'], 
+  default: 'cash-on-delivery' 
+},
 
   paymentStatus: { 
     type: String, 
