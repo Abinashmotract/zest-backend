@@ -740,7 +740,7 @@ exports.updateOrderStatus = async (req, res) => {
     }
 
     if (order.orderStatus === "cancelled") {
-      return res.status(400).json({
+      return res.status(400).json({      
         message: "Cancelled orders cannot be updated",
       });
     }
@@ -753,7 +753,7 @@ exports.updateOrderStatus = async (req, res) => {
         title: "Pickup Scheduled",
         userBody: "Your pickup for order has been scheduled.",
         adminBody: "Pickup scheduled for order.",
-        type: "ORDER_PICKUP_SCHEDULED",
+        type: "ORDER_PICKUP_SCHEDULED",  
       },
       "picked-up": {
         title: "Order Picked Up",
