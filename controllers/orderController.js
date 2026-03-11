@@ -831,7 +831,14 @@ exports.getOrderById = async (req, res) => {
       })
       .populate("pickupEmployee")
       .populate("deliveryEmployee")
-      .populate("items.categoryId")
+      .populate({
+        path: "items.subCategoryId",
+        select: "subCategoryName category",
+        populate: {
+          path: "category",
+          select: "categoryName",
+        },
+      })
       .populate({
         path: "priceHistory.updatedBy",
         select: "fullName email",
@@ -847,8 +854,10 @@ exports.getOrderById = async (req, res) => {
       message: "Order retrieved successfully",
       order,
     });
+
   } catch (error) {
     console.error("Error retrieving order:", error);
+
     res.status(500).json({
       message: "Internal Server Error",
       error: error.message,
