@@ -154,8 +154,8 @@ exports.bookPickup = async (req, res) => {
       payment_method_types: ["card"],
       line_items,
       mode: "payment",
-      success_url: `https://yourfrontend.com/payment-success?orderId=${order._id}`,
-      cancel_url: `https://yourfrontend.com/payment-cancel?orderId=${order._id}`,
+      success_url: `http://16.16.150.50:7070/payment-success?orderId=${order._id}`,
+      cancel_url: `http://16.16.150.50:7070/payment-cancel?orderId=${order._id}`,
     });
 
     payment.stripeSessionId = session.id;

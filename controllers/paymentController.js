@@ -35,8 +35,8 @@ exports.createCloverCheckout = async (req, res) => {
       shoppingCart: {
         lineItems
       },
-      successUrl: "https://yourfrontend.com/payment-success",
-      cancelUrl: "https://yourfrontend.com/payment-cancel"
+      successUrl: "http://16.16.150.50:7070/payment-success",
+      cancelUrl: "http://16.16.150.50:7070/payment-cancel"
     };
 
     console.log("Payload being sent:", JSON.stringify(payload, null, 2));
