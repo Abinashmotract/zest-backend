@@ -932,6 +932,7 @@ exports.getOrdersByUser = async (req, res) => {
       .populate("deliveryEmployee")
       .populate("pickupAddress")
       .populate("deliveryAddress")
+      .populate("appliedCoupon") 
       .sort({ createdAt: -1 });
 
     if (!orders || orders.length === 0) {
