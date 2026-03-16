@@ -196,7 +196,7 @@ exports.updateStatus = async (req, res) => {
   try {
     const { userId } = req.params;
     const { userStatus } = req.body;
-    if (!['active', 'inactive'].includes(userStatus)) {
+    if (!["active", "inactive"].includes(userStatus)) {
       return res.status(400).json({ message: "Invalid user status" });
     }
     const user = await User.findById(userId);
@@ -204,8 +204,17 @@ exports.updateStatus = async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
     user.userStatus = userStatus;
+
+    // If user becomes inactive → clear refresh token
+    if (userStatus === "inactive") {
+      user.refreshToken = "";
+    }
+
     await user.save();
-    res.status(200).json({ message: "User status updated successfully" });
+    res.status(200).json({
+      message: "User status updated successfully",
+      userStatus: user.userStatus,
+    });
   } catch (err) {
     console.error("Update Status Error:", err);
     res.status(500).json({ message: "Server Error" });
