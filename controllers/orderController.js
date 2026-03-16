@@ -36,7 +36,7 @@ exports.bookPickup = async (req, res) => {
 
     const items = cart.items.map((item) => {
       const service = item.subCategoryId.services.find(
-        (s) => s._id.toString() === item.serviceId.toString()
+        (s) => s._id.toString() === item.serviceId.toString(),
       );
 
       if (!service) throw new Error("Service not found");
@@ -102,8 +102,15 @@ exports.bookPickup = async (req, res) => {
       invoiceNumber: `TEMP-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
     });
 
-
     if (paymentType === "cod" || paymentType === "cash-on-delivery") {
+      if (appliedCoupon) {
+        await Coupon.findByIdAndUpdate(
+          appliedCoupon,
+          { $inc: { usageCount: 1 } },
+          { new: true },
+        );
+      }
+
       await Cart.updateOne(
         { userId },
         {
@@ -112,7 +119,7 @@ exports.bookPickup = async (req, res) => {
             appliedCoupon: null,
             discountAmount: 0,
           },
-        }
+        },
       );
 
       return res.status(201).json({
@@ -122,8 +129,6 @@ exports.bookPickup = async (req, res) => {
         order,
       });
     }
-
-
 
     let line_items = items.map((item) => ({
       price_data: {
@@ -146,7 +151,7 @@ exports.bookPickup = async (req, res) => {
       const adjustedTotal = Math.max(firstItemTotal - discountCents, 0);
 
       line_items[0].price_data.unit_amount = Math.round(
-        adjustedTotal / line_items[0].quantity
+        adjustedTotal / line_items[0].quantity,
       );
     }
 
@@ -740,7 +745,7 @@ exports.updateOrderStatus = async (req, res) => {
     }
 
     if (order.orderStatus === "cancelled") {
-      return res.status(400).json({      
+      return res.status(400).json({
         message: "Cancelled orders cannot be updated",
       });
     }
@@ -753,7 +758,7 @@ exports.updateOrderStatus = async (req, res) => {
         title: "Pickup Scheduled",
         userBody: "Your pickup for order has been scheduled.",
         adminBody: "Pickup scheduled for order.",
-        type: "ORDER_PICKUP_SCHEDULED",  
+        type: "ORDER_PICKUP_SCHEDULED",
       },
       "picked-up": {
         title: "Order Picked Up",
@@ -854,7 +859,6 @@ exports.getOrderById = async (req, res) => {
       message: "Order retrieved successfully",
       order,
     });
-
   } catch (error) {
     console.error("Error retrieving order:", error);
 
@@ -932,7 +936,7 @@ exports.getOrdersByUser = async (req, res) => {
       .populate("deliveryEmployee")
       .populate("pickupAddress")
       .populate("deliveryAddress")
-      .populate("appliedCoupon") 
+      .populate("appliedCoupon")
       .sort({ createdAt: -1 });
 
     if (!orders || orders.length === 0) {

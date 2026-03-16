@@ -104,9 +104,9 @@ exports.applyCoupon = async (req, res) => {
       return res.status(400).json({ message: "Coupon expired or inactive" });
     }
 
-    if (coupon.usedBy.includes(userId)) {
-      return res.status(400).json({ message: "Coupon already used by you" });
-    }
+    // if (coupon.usedBy.includes(userId)) {
+    //   return res.status(400).json({ message: "Coupon already used by you" });
+    // }
 
     if (coupon.usageCount >= coupon.usageLimit) {
       return res.status(400).json({ message: "Coupon usage limit exceeded" });
