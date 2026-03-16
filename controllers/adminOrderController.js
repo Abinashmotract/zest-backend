@@ -434,3 +434,25 @@ exports.getAllServices = async (req, res) => {
     });
   }
 };
+
+
+exports.getAllServicesot = async (req, res) => {
+  try {
+    const subcategories = await Subcategory.find()
+      .populate("category", "categoryName")
+      .select("subCategoryName category services");
+
+    res.status(200).json({
+      success: true,
+      message: "Services retrieved successfully",
+      data: subcategories,
+    });
+  } catch (error) {
+    console.error("Error fetching services:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Internal Server Error",
+    });
+  }
+};
