@@ -92,8 +92,47 @@ const orderSchema = new mongoose.Schema({
     default: 'pickup-scheduled'
   },
 
-  pickupAddress: { type: mongoose.Schema.Types.ObjectId, ref: 'Address' },
-  deliveryAddress: { type: mongoose.Schema.Types.ObjectId, ref: 'Address' },
+  // pickupAddress: { type: mongoose.Schema.Types.ObjectId, ref: 'Address' },
+  // deliveryAddress: { type: mongoose.Schema.Types.ObjectId, ref: 'Address' },
+  pickupAddressId: { 
+  type: mongoose.Schema.Types.ObjectId, 
+  ref: 'Address' 
+},
+
+deliveryAddressId: { 
+  type: mongoose.Schema.Types.ObjectId, 
+  ref: 'Address' 
+},
+
+pickupAddress: {
+  addressType: String,
+  currentAddress: {
+    type: { type: String },
+    coordinates: [Number],
+  },
+  zipCode: String,
+  houseNumber: String,
+  streetName: String,
+  area: String,
+  landmark: String,
+  city: String,
+  state: String,
+},
+
+deliveryAddress: {
+  addressType: String,
+  currentAddress: {
+    type: { type: String },
+    coordinates: [Number],
+  },
+  zipCode: String,
+  houseNumber: String,
+  streetName: String,
+  area: String,
+  landmark: String,
+  city: String,
+  state: String,
+},
   scheduledPickupDate: { type: Date },
   scheduledPickupTimeSlot: { type: String },
 

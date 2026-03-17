@@ -1,4 +1,5 @@
 const Order = require("../models/orderModel");
+const Address = require("../models/addressModel");
 const Cart = require("../models/cartModel");
 const Payment = require("../models/paymentModel");
 const Task = require("../models/taskModel");
@@ -27,6 +28,13 @@ exports.bookPickup = async (req, res) => {
       scheduledPickupTimeSlot,
       paymentType,
     } = req.body;
+
+    const pickupAddressData = await Address.findById(pickupAddressId).lean();
+const deliveryAddressData = await Address.findById(deliveryAddressId).lean();
+
+if (!pickupAddressData || !deliveryAddressData) {
+  return res.status(400).json({ message: "Invalid address" });
+}
 
     const cart = await Cart.findOne({ userId }).populate("items.subCategoryId");
 
@@ -81,8 +89,34 @@ exports.bookPickup = async (req, res) => {
       discountAmount,
       finalAmount,
       appliedCoupon,
-      pickupAddress: pickupAddressId,
-      deliveryAddress: deliveryAddressId,
+      // pickupAddress: pickupAddressId,
+      // deliveryAddress: deliveryAddressId,
+      pickupAddressId: pickupAddressId,
+deliveryAddressId: deliveryAddressId,
+
+pickupAddress: {
+  addressType: pickupAddressData.addressType,
+  currentAddress: pickupAddressData.currentAddress,
+  zipCode: pickupAddressData.zipCode,
+  houseNumber: pickupAddressData.houseNumber,
+  streetName: pickupAddressData.streetName,
+  area: pickupAddressData.area,
+  landmark: pickupAddressData.landmark,
+  city: pickupAddressData.city,
+  state: pickupAddressData.state,
+},
+
+deliveryAddress: {
+  addressType: deliveryAddressData.addressType,
+  currentAddress: deliveryAddressData.currentAddress,
+  zipCode: deliveryAddressData.zipCode,
+  houseNumber: deliveryAddressData.houseNumber,
+  streetName: deliveryAddressData.streetName,
+  area: deliveryAddressData.area,
+  landmark: deliveryAddressData.landmark,
+  city: deliveryAddressData.city,
+  state: deliveryAddressData.state,
+},
       scheduledPickupDate,
       scheduledPickupTimeSlot,
       paymentMethod,
