@@ -882,8 +882,8 @@ exports.getOrderById = async (req, res) => {
         path: "priceHistory.updatedBy",
         select: "fullName email",
       })
-      .populate("pickupAddress")
-      .populate("deliveryAddress");
+     .populate("pickupAddressId")
+.populate("deliveryAddressId");
 
     if (!order) {
       return res.status(404).json({ message: "Order not found" });
@@ -968,8 +968,10 @@ exports.getOrdersByUser = async (req, res) => {
       .populate("items.subCategoryId")
       .populate("pickupEmployee")
       .populate("deliveryEmployee")
-      .populate("pickupAddress")
-      .populate("deliveryAddress")
+      // .populate("pickupAddress")
+      // .populate("deliveryAddress")
+      .populate("pickupAddressId")
+.populate("deliveryAddressId")
       .populate("appliedCoupon")
       .sort({ createdAt: -1 });
 
