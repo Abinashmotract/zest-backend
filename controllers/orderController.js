@@ -506,7 +506,7 @@ exports.assignDeliveryEmployee = async (req, res) => {
         .json({ success: false, message: "Employee not found" });
     }
 
-    if (!order.deliveryAddress) {
+    if (!order.deliveryAddressId){
       return res.status(400).json({
         success: false,
         message:
@@ -538,8 +538,8 @@ exports.assignDeliveryEmployee = async (req, res) => {
       const deliveryTask = await Task.create({
         orderId: order._id,
         employeeId,
-        pickupAddress: order.pickupAddress || null,
-        deliveryAddress: order.deliveryAddress,
+        pickupAddress: order.pickupAddressId || null,   
+        deliveryAddress: order.deliveryAddressId,
         taskType: "delivery",
         scheduledDate: finalScheduledDate,
         timeSlot: finalTimeSlot,
