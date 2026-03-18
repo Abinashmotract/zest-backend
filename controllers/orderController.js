@@ -606,7 +606,7 @@ exports.getOrderPaymentDetails = async (req, res) => {
       .populate({
         path: "orderId",
         populate: {
-          path: "items.categoryId",
+          path: "items.subCategoryId",
           select: "name pricePerPiece",
         },
       });
