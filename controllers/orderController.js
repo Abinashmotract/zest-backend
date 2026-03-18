@@ -288,7 +288,7 @@ exports.processPayment = async (req, res) => {
 
     const order = await Order.findById(orderId)
       .populate("userId")
-      .populate("items.categoryId");
+      .populate("items.subCategoryId");
 
     if (!order) {
       return res.status(404).json({ message: "Order not found" });
