@@ -433,8 +433,8 @@ exports.assignEmployeePickup = async (req, res) => {
       const pickupTask = await Task.create({
         orderId: order._id,
         employeeId,
-        pickupAddress: order.pickupAddress,
-        deliveryAddress: order.deliveryAddress,
+       pickupAddress: order.pickupAddressId,
+       deliveryAddress: order.deliveryAddressId,
         taskType: "pickup",
         scheduledDate: order.scheduledPickupDate,
         timeSlot: order.scheduledPickupTimeSlot,
