@@ -976,7 +976,11 @@ exports.getOrdersByUser = async (req, res) => {
       .sort({ createdAt: -1 });
 
     if (!orders || orders.length === 0) {
-      return res.status(404).json({ message: "No orders found for this user" });
+      return res.status(200).json({
+        success: true,
+        message: "No orders found for this user",
+        orders: [],
+      });
     }
 
     const ordersWithPayments = await Promise.all(
@@ -990,6 +994,7 @@ exports.getOrdersByUser = async (req, res) => {
     );
 
     res.status(200).json({
+      success: true,
       message: "Orders retrieved successfully",
       orders: ordersWithPayments,
     });
