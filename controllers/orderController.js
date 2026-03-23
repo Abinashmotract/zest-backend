@@ -1012,7 +1012,7 @@ exports.getOrdersByEmployee = async (req, res) => {
       $or: [{ pickupEmployee: employeeId }, { deliveryEmployee: employeeId }],
     })
       .populate("userId")
-      .populate("items.categoryId")
+      .populate("items.subCategoryId")
       .populate("pickupAddress")
       .populate("deliveryAddress")
       .sort({ createdAt: -1 });
