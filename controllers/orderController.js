@@ -30,11 +30,12 @@ exports.bookPickup = async (req, res) => {
     } = req.body;
 
     const pickupAddressData = await Address.findById(pickupAddressId).lean();
-const deliveryAddressData = await Address.findById(deliveryAddressId).lean();
+    const deliveryAddressData =
+      await Address.findById(deliveryAddressId).lean();
 
-if (!pickupAddressData || !deliveryAddressData) {
-  return res.status(400).json({ message: "Invalid address" });
-}
+    if (!pickupAddressData || !deliveryAddressData) {
+      return res.status(400).json({ message: "Invalid address" });
+    }
 
     const cart = await Cart.findOne({ userId }).populate("items.subCategoryId");
 
@@ -92,31 +93,31 @@ if (!pickupAddressData || !deliveryAddressData) {
       // pickupAddress: pickupAddressId,
       // deliveryAddress: deliveryAddressId,
       pickupAddressId: pickupAddressId,
-deliveryAddressId: deliveryAddressId,
+      deliveryAddressId: deliveryAddressId,
 
-pickupAddress: {
-  addressType: pickupAddressData.addressType,
-  currentAddress: pickupAddressData.currentAddress,
-  zipCode: pickupAddressData.zipCode,
-  houseNumber: pickupAddressData.houseNumber,
-  streetName: pickupAddressData.streetName,
-  area: pickupAddressData.area,
-  landmark: pickupAddressData.landmark,
-  city: pickupAddressData.city,
-  state: pickupAddressData.state,
-},
+      pickupAddress: {
+        addressType: pickupAddressData.addressType,
+        currentAddress: pickupAddressData.currentAddress,
+        zipCode: pickupAddressData.zipCode,
+        houseNumber: pickupAddressData.houseNumber,
+        streetName: pickupAddressData.streetName,
+        area: pickupAddressData.area,
+        landmark: pickupAddressData.landmark,
+        city: pickupAddressData.city,
+        state: pickupAddressData.state,
+      },
 
-deliveryAddress: {
-  addressType: deliveryAddressData.addressType,
-  currentAddress: deliveryAddressData.currentAddress,
-  zipCode: deliveryAddressData.zipCode,
-  houseNumber: deliveryAddressData.houseNumber,
-  streetName: deliveryAddressData.streetName,
-  area: deliveryAddressData.area,
-  landmark: deliveryAddressData.landmark,
-  city: deliveryAddressData.city,
-  state: deliveryAddressData.state,
-},
+      deliveryAddress: {
+        addressType: deliveryAddressData.addressType,
+        currentAddress: deliveryAddressData.currentAddress,
+        zipCode: deliveryAddressData.zipCode,
+        houseNumber: deliveryAddressData.houseNumber,
+        streetName: deliveryAddressData.streetName,
+        area: deliveryAddressData.area,
+        landmark: deliveryAddressData.landmark,
+        city: deliveryAddressData.city,
+        state: deliveryAddressData.state,
+      },
       scheduledPickupDate,
       scheduledPickupTimeSlot,
       paymentMethod,
@@ -433,8 +434,8 @@ exports.assignEmployeePickup = async (req, res) => {
       const pickupTask = await Task.create({
         orderId: order._id,
         employeeId,
-       pickupAddress: order.pickupAddressId,
-       deliveryAddress: order.deliveryAddressId,
+        pickupAddress: order.pickupAddressId,
+        deliveryAddress: order.deliveryAddressId,
         taskType: "pickup",
         scheduledDate: order.scheduledPickupDate,
         timeSlot: order.scheduledPickupTimeSlot,
@@ -506,7 +507,7 @@ exports.assignDeliveryEmployee = async (req, res) => {
         .json({ success: false, message: "Employee not found" });
     }
 
-    if (!order.deliveryAddressId){
+    if (!order.deliveryAddressId) {
       return res.status(400).json({
         success: false,
         message:
@@ -538,7 +539,7 @@ exports.assignDeliveryEmployee = async (req, res) => {
       const deliveryTask = await Task.create({
         orderId: order._id,
         employeeId,
-        pickupAddress: order.pickupAddressId || null,   
+        pickupAddress: order.pickupAddressId || null,
         deliveryAddress: order.deliveryAddressId,
         taskType: "delivery",
         scheduledDate: finalScheduledDate,
@@ -882,8 +883,8 @@ exports.getOrderById = async (req, res) => {
         path: "priceHistory.updatedBy",
         select: "fullName email",
       })
-     .populate("pickupAddressId")
-.populate("deliveryAddressId");
+      .populate("pickupAddressId")
+      .populate("deliveryAddressId");
 
     if (!order) {
       return res.status(404).json({ message: "Order not found" });
@@ -971,7 +972,7 @@ exports.getOrdersByUser = async (req, res) => {
       // .populate("pickupAddress")
       // .populate("deliveryAddress")
       .populate("pickupAddressId")
-.populate("deliveryAddressId")
+      .populate("deliveryAddressId")
       .populate("appliedCoupon")
       .sort({ createdAt: -1 });
 
