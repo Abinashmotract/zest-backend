@@ -9,6 +9,6 @@ router.delete("/delete/:couponId",verifyToken(['admin']), couponController.delet
 router.get("/getAll", verifyToken(['admin']), couponController.getAllCoupons);
 
 router.post("/apply", verifyToken(['user']),couponController.applyCoupon);
-router.get("/available",verifyToken(['user']), couponController.getAvailableCoupons);
+router.get("/available", couponController.getAvailableCoupons);
 
 module.exports = router;
