@@ -9,7 +9,7 @@ router.get("/getAll",subCategoryController.getAllSubCategories);
 router.get("/getById/:id", subCategoryController.getSubCategoryById);
 router.put("/update/:id", verifyToken(['admin']), upload.single('profileImage'), uploadToS3, subCategoryController.updateSubCategory);
 router.delete("/delete/:id", verifyToken(['admin']),subCategoryController.deleteSubCategory);
-router.get("/getByCategory/:categoryId",verifyToken(['admin','user','employee']), subCategoryController.getSubCategoriesByCategory);
+router.get("/getByCategory/:categoryId", subCategoryController.getSubCategoriesByCategory);
 router.post("/addService/:subCategoryId",verifyToken(['admin']),subCategoryController.addServiceToSubCategory);
 router.put("/updateService/:subCategoryId/:serviceId", verifyToken(['admin']),subCategoryController.updateServiceInSubCategory );
 router.delete("/delete/:subCategoryId/:serviceId", verifyToken(['admin']), subCategoryController.deleteServiceFromSubCategory)
