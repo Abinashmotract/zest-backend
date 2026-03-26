@@ -149,7 +149,7 @@ exports.applyCoupon = async (req, res) => {
 
 exports.getAvailableCoupons = async (req, res) => {
   try {
-    const userId = req.user._id;
+    // const userId = req.user._id;
     const now = new Date();
 
     const coupons = await Coupon.aggregate([
