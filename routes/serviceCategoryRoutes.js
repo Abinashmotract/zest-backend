@@ -12,8 +12,8 @@ const {
 
 router.post("/create", verifyToken(['admin']), upload.single('profileImage'), uploadToS3, createServiceCategory);
 router.put("/update/:id", verifyToken(['admin']), upload.single('profileImage'), uploadToS3, updateServiceCategory);
-router.get("/getAll", verifyToken(['admin', 'employee', 'user']), getAllServiceCategories);
+router.get("/getAll", getAllServiceCategories);
 router.delete("/delete/:id", verifyToken(['admin']), deleteServiceCategory);
-router.get("/getById/:id", verifyToken(['admin', 'employee', 'user']), getServiceCategoryById);
+router.get("/getById/:id", getServiceCategoryById);
 
 module.exports = router;
