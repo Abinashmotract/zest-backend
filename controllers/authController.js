@@ -9,6 +9,7 @@ const Employee = require("../models/employeeModel");
 const { sendAdminNotification } = require("../utils/adminNotificationService");
 const { getSecret } = require("../config/secrets");
 const https = require("https");
+const Cart = require("../models/cartModel");
 
 
 exports.register = async (req, res) => {
@@ -413,6 +414,50 @@ exports.login = async (req, res) => {
     account.refreshToken = refreshToken;
     await account.save();
 
+
+    const guestSessionId = req.headers["x-guest-session-id"];
+
+    if (role === "user" && guestSessionId) {
+      try {
+        const guestCart = await Cart.findOne({ guestSessionId });
+        const userCart = await Cart.findOne({ userId: account._id });
+
+        if (guestCart) {
+
+          if (userCart) {
+            // ✅ Merge items
+            guestCart.items.forEach(guestItem => {
+              const existingItem = userCart.items.find(
+                item =>
+                  item.subCategoryId.toString() === guestItem.subCategoryId.toString() &&
+                  item.serviceId.toString() === guestItem.serviceId.toString()
+              );
+
+              if (existingItem) {
+                existingItem.quantity += guestItem.quantity;
+              } else {
+                userCart.items.push(guestItem);
+              }
+            });
+
+            userCart.appliedCoupon = null;
+            userCart.discountAmount = 0;
+
+            await userCart.save();
+            await Cart.deleteOne({ _id: guestCart._id });
+
+          } else {
+            // ✅ Convert guest cart → user cart
+            guestCart.userId = account._id;
+            guestCart.guestSessionId = null;
+
+            await guestCart.save();
+          }
+        }
+      } catch (err) {
+        console.error("Cart Merge Error:", err);
+      }
+    }
     res.status(200).json({
       message: "Login successful",
       role,
