@@ -4,8 +4,12 @@ const cartSchema = new mongoose.Schema({
   userId: { 
     type: mongoose.Schema.Types.ObjectId, 
     ref: 'User', 
-    required: true, 
-    unique: true 
+    required: false   
+  },
+
+  guestSessionId: {
+    type: String,
+    required: false  
   },
 
   items: [

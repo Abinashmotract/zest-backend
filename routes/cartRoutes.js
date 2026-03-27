@@ -9,7 +9,8 @@ const {
     clearCart
 } = require("../controllers/cartController");
 
-router.post("/add", verifyToken(['user']), addToCart);
+router.post("/add", addToCart);
+// router.post("/add", verifyToken(['user']), addToCart);
 router.get("/getCart", verifyToken(['user']), getCart);
 router.put("/updateQuantity", verifyToken(['user']), updateQuantity);
 router.delete("/removeItem", verifyToken(['user']), removeItem);

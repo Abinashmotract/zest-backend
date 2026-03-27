@@ -1,11 +1,32 @@
+const jwt = require("jsonwebtoken");
 const Cart = require("../models/cartModel");
 const SubCategory = require("../models/subCategoryModel");
 const Coupon = require("../models/couponModel");
 const mongoose = require("mongoose");
+const { getSecret } = require("../config/secrets");
 
 exports.addToCart = async (req, res) => {
   try {
-    const userId = req.user._id;
+    const guestSessionId = req.headers["x-guest-session-id"];
+    let userId = null;
+
+    // ✅ Try token if present
+    const authHeader = req.headers.authorization;
+
+ if (!guestSessionId) {
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return res.status(401).json({ message: "Token required or provide guest session id" });
+      }
+
+      const token = authHeader.split(" ")[1];
+
+      // ✅ FIX: no await
+      const JWT_SECRET = getSecret("JWT_SECRET");
+
+      const decoded = jwt.verify(token, JWT_SECRET);
+      userId = decoded.userId || decoded.id;
+    }
+
     const { subCategoryId, serviceId, quantity } = req.body;
 
     if (!subCategoryId || !serviceId) {
@@ -26,13 +47,21 @@ exports.addToCart = async (req, res) => {
       return res.status(404).json({ message: "Service not found in this SubCategory" });
     }
 
-    let cart = await Cart.findOne({ userId });
+    // ✅ Find cart (guest OR user)
+    let cart;
+
+    if (guestSessionId) {
+      cart = await Cart.findOne({ guestSessionId });
+    } else {
+      cart = await Cart.findOne({ userId });
+    }
 
     const qty = Number(quantity) || 1;
 
     if (!cart) {
       cart = new Cart({
-        userId,
+        userId: userId || null,
+        guestSessionId: guestSessionId || null,
         items: [{ subCategoryId, serviceId, quantity: qty }]
       });
     } else {
@@ -63,6 +92,68 @@ exports.addToCart = async (req, res) => {
     res.status(500).json({ message: "Server error" });
   }
 };
+
+// exports.addToCart = async (req, res) => {
+//   try {
+//     const userId = req.user._id;
+//     const { subCategoryId, serviceId, quantity } = req.body;
+
+//     if (!subCategoryId || !serviceId) {
+//       return res.status(400).json({ message: "subCategoryId and serviceId are required" });
+//     }
+
+//     if (!mongoose.Types.ObjectId.isValid(subCategoryId) || !mongoose.Types.ObjectId.isValid(serviceId)) {
+//       return res.status(400).json({ message: "Invalid subCategoryId or serviceId" });
+//     }
+
+//     const subCategory = await SubCategory.findById(subCategoryId);
+//     if (!subCategory) {
+//       return res.status(404).json({ message: "SubCategory not found" });
+//     }
+
+//     const service = subCategory.services.id(serviceId);
+//     if (!service) {
+//       return res.status(404).json({ message: "Service not found in this SubCategory" });
+//     }
+
+//     let cart = await Cart.findOne({ userId });
+
+//     const qty = Number(quantity) || 1;
+
+//     if (!cart) {
+//       cart = new Cart({
+//         userId,
+//         items: [{ subCategoryId, serviceId, quantity: qty }]
+//       });
+//     } else {
+//       const existingItem = cart.items.find(
+//         item =>
+//           item.subCategoryId.toString() === subCategoryId &&
+//           item.serviceId.toString() === serviceId
+//       );
+
+//       if (existingItem) {
+//         existingItem.quantity += qty;
+//       } else {
+//         cart.items.push({ subCategoryId, serviceId, quantity: qty });
+//       }
+//     }
+//     cart.appliedCoupon = null;
+//     cart.discountAmount = 0;
+
+//     await cart.save();
+
+//     res.status(200).json({
+//       message: "Added to cart successfully",
+//       cart
+//     });
+
+//   } catch (error) {
+//     console.error("Add To Cart Error:", error);
+//     res.status(500).json({ message: "Server error" });
+//   }
+// };
+
 
 exports.getCart = async (req, res) => {
   try {
