@@ -118,7 +118,13 @@ const getUserOrGuest = (req) => {
 exports.getCart = async (req, res) => {
   try {
     const { userId, guestSessionId, error } = getUserOrGuest(req);
-    if (error) return res.status(401).json({ message: error });
+
+    if (error) {
+      return res.status(401).json({
+        success: false,
+        message: error
+      });
+    }
 
     const query = guestSessionId ? { guestSessionId } : { userId };
 
@@ -130,11 +136,14 @@ exports.getCart = async (req, res) => {
 
     if (!cart || cart.items.length === 0) {
       return res.status(200).json({
+        success: true,
         message: "Cart is empty",
-        cart: [],
-        totalAmount: 0,
-        discountAmount: 0,
-        finalAmount: 0
+        data: {
+          cart: [],
+          totalAmount: 0,
+          discountAmount: 0,
+          finalAmount: 0
+        }
       });
     }
 
@@ -164,11 +173,25 @@ exports.getCart = async (req, res) => {
     const discountAmount = cart.discountAmount || 0;
     const finalAmount = totalAmount - discountAmount;
 
-    res.status(200).json({ cart: cartItems, totalAmount, discountAmount, finalAmount });
+    return res.status(200).json({
+      success: true,
+      message: "Cart fetched successfully",
+      data: {
+        cart: cartItems,
+        totalAmount,
+        discountAmount,
+        finalAmount
+      }
+    });
 
   } catch (error) {
     console.error("Get Cart Error:", error);
-    res.status(500).json({ message: "Server error" });
+
+    return res.status(500).json({
+      success: false,
+      message: "Something went wrong",
+      error: error.message
+    });
   }
 };
 
