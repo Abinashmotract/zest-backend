@@ -11,9 +11,9 @@ const {
 
 router.post("/add", addToCart);
 // router.post("/add", verifyToken(['user']), addToCart);
-router.get("/getCart", verifyToken(['user']), getCart);
-router.put("/updateQuantity", verifyToken(['user']), updateQuantity);
-router.delete("/removeItem", verifyToken(['user']), removeItem);
-router.delete("/clearCart", verifyToken(['user']), clearCart);
+router.get("/getCart", getCart);
+router.put("/updateQuantity", updateQuantity);
+router.delete("/removeItem", removeItem);
+router.delete("/clearCart", clearCart);
 
 module.exports = router;
