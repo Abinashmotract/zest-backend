@@ -93,7 +93,6 @@ exports.addToCart = async (req, res) => {
   }
 };
 
-
 // reuse everywhere
 const getUserOrGuest = (req) => {
   const guestSessionId = req.headers["x-guest-session-id"];
@@ -115,7 +114,6 @@ const getUserOrGuest = (req) => {
 
   return { userId, guestSessionId };
 };
-
 
 exports.getCart = async (req, res) => {
   try {
@@ -261,7 +259,6 @@ exports.clearCart = async (req, res) => {
   }
 };
 
-
 // exports.addToCart = async (req, res) => {
 //   try {
 //     const userId = req.user._id;
@@ -323,7 +320,6 @@ exports.clearCart = async (req, res) => {
 //   }
 // };
 
-
 // exports.getCart = async (req, res) => {
 //   try {
 //     const userId = req.user._id;
@@ -382,7 +378,6 @@ exports.clearCart = async (req, res) => {
 //     return res.status(500).json({ message: "Server error" });
 //   }
 // };
-
 
 // exports.updateQuantity = async (req, res) => {
 //   try {
