@@ -11,7 +11,6 @@ const { getSecret } = require("../config/secrets");
 const https = require("https");
 const Cart = require("../models/cartModel");
 
-
 exports.register = async (req, res) => {
   try {
     const {
@@ -33,7 +32,8 @@ exports.register = async (req, res) => {
 
     if (!/^[A-Za-z\s]+$/.test(fullName) || fullName.length > 30) {
       return res.status(400).json({
-        message: "Full name must contain only letters/spaces and be under 30 characters.",
+        message:
+          "Full name must contain only letters/spaces and be under 30 characters.",
       });
     }
 
@@ -59,22 +59,61 @@ exports.register = async (req, res) => {
       });
     }
 
-    const emailExists = await User.findOne({ email });
-    if (emailExists) {
-      return res.status(400).json({
-        field: "email",
-        message: "An account with this email already exists.",
-      });
+    const existingUser = await User.findOne({
+      $or: [{ email }, { phoneNumber }],
+    });
+
+    if (existingUser) {
+      // 👉 Case: user exists but NOT verified
+      if (!existingUser.isVerified) {
+        const phoneOtp = generateOTP();
+
+        existingUser.phoneOtp = phoneOtp;
+        existingUser.phoneOtpExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+        await existingUser.save();
+
+        await sendSMS(
+          existingUser.phoneNumber,
+          `Your mobile OTP is ${phoneOtp}`,
+        );
+
+        return res.status(200).json({
+          message: "Account not verified. OTP sent to registered mobile number",
+        });
+      }
+
+      // 👉 Case: already verified (same as before)
+      if (existingUser.email === email) {
+        return res.status(400).json({
+          field: "email",
+          message: "An account with this email already exists.",
+        });
+      }
+
+      if (existingUser.phoneNumber === phoneNumber) {
+        return res.status(400).json({
+          field: "phoneNumber",
+          message: "An account with this phone number already exists.",
+        });
+      }
     }
 
-    const phoneExists = await User.findOne({ phoneNumber });
-    if (phoneExists) {
-      return res.status(400).json({
-        field: "phoneNumber",
-        message: "An account with this phone number already exists.",
-      });
-    }
+    // const emailExists = await User.findOne({ email });
+    // if (emailExists) {
+    //   return res.status(400).json({
+    //     field: "email",
+    //     message: "An account with this email already exists.",
+    //   });
+    // }
 
+    // const phoneExists = await User.findOne({ phoneNumber });
+    // if (phoneExists) {
+    //   return res.status(400).json({
+    //     field: "phoneNumber",
+    //     message: "An account with this phone number already exists.",
+    //   });
+    // }
 
     let location;
     if (longitude && latitude) {
@@ -130,13 +169,11 @@ exports.register = async (req, res) => {
     return res.status(201).json({
       message: "User registered successfully. OTP sent to mobile.",
     });
-
   } catch (err) {
     console.error("Register Error:", err);
     return res.status(500).json({ message: "Server Error" });
   }
 };
-
 
 exports.updateProfile = async (req, res) => {
   try {
@@ -191,7 +228,6 @@ exports.updateProfile = async (req, res) => {
     });
   }
 };
-
 
 exports.updateStatus = async (req, res) => {
   try {
@@ -267,8 +303,6 @@ exports.verifyOtp = async (req, res) => {
   }
 };
 
-
-
 exports.resendOtp = async (req, res) => {
   try {
     const { phoneNumber } = req.body;
@@ -302,7 +336,8 @@ exports.resendOtp = async (req, res) => {
 
 exports.login = async (req, res) => {
   try {
-    const { email, phoneNumber, password, role, longitude, latitude } = req.body;
+    const { email, phoneNumber, password, role, longitude, latitude } =
+      req.body;
 
     if (!password || !role) {
       return res.status(400).json({
@@ -357,10 +392,7 @@ exports.login = async (req, res) => {
       account.phoneOtp = otp;
       account.phoneOtpExpiresAt = expiry;
 
-      await sendSMS(
-        account.phoneNumber,
-        `Your verification OTP is ${otp}`
-      );
+      await sendSMS(account.phoneNumber, `Your verification OTP is ${otp}`);
 
       await account.save();
 
@@ -376,8 +408,9 @@ exports.login = async (req, res) => {
       const lat = parseFloat(latitude);
 
       if (!isNaN(lon) && !isNaN(lat)) {
-        let address = await Address.findOne({ userId: account._id })
-          .sort({ createdAt: 1 });
+        let address = await Address.findOne({ userId: account._id }).sort({
+          createdAt: 1,
+        });
 
         if (address) {
           address.currentAddress = {
@@ -402,18 +435,17 @@ exports.login = async (req, res) => {
     const accessToken = jwt.sign(
       { id: account._id, role },
       getSecret("JWT_SECRET"),
-      { expiresIn: "7d" }
+      { expiresIn: "7d" },
     );
 
     const refreshToken = jwt.sign(
       { id: account._id, role },
       getSecret("JWT_REFRESH_SECRET"),
-      { expiresIn: "30d" }
+      { expiresIn: "30d" },
     );
 
     account.refreshToken = refreshToken;
     await account.save();
-
 
     const guestSessionId = req.headers["x-guest-session-id"];
 
@@ -423,14 +455,14 @@ exports.login = async (req, res) => {
         const userCart = await Cart.findOne({ userId: account._id });
 
         if (guestCart) {
-
           if (userCart) {
             // ✅ Merge items
-            guestCart.items.forEach(guestItem => {
+            guestCart.items.forEach((guestItem) => {
               const existingItem = userCart.items.find(
-                item =>
-                  item.subCategoryId.toString() === guestItem.subCategoryId.toString() &&
-                  item.serviceId.toString() === guestItem.serviceId.toString()
+                (item) =>
+                  item.subCategoryId.toString() ===
+                    guestItem.subCategoryId.toString() &&
+                  item.serviceId.toString() === guestItem.serviceId.toString(),
               );
 
               if (existingItem) {
@@ -445,7 +477,6 @@ exports.login = async (req, res) => {
 
             await userCart.save();
             await Cart.deleteOne({ _id: guestCart._id });
-
           } else {
             // ✅ Convert guest cart → user cart
             guestCart.userId = account._id;
@@ -479,39 +510,40 @@ exports.login = async (req, res) => {
   }
 };
 
-
 // Helper function to verify Google token and get user info
 const verifyGoogleToken = (token) => {
   return new Promise((resolve, reject) => {
     const url = `https://www.googleapis.com/oauth2/v1/userinfo?access_token=${token}`;
 
-    https.get(url, (res) => {
-      let data = '';
+    https
+      .get(url, (res) => {
+        let data = "";
 
-      res.on('data', (chunk) => {
-        data += chunk;
-      });
+        res.on("data", (chunk) => {
+          data += chunk;
+        });
 
-      res.on('end', () => {
-        if (res.statusCode === 200) {
-          try {
-            const userInfo = JSON.parse(data);
-            resolve(userInfo);
-          } catch (err) {
-            reject(new Error('Failed to parse Google user info'));
+        res.on("end", () => {
+          if (res.statusCode === 200) {
+            try {
+              const userInfo = JSON.parse(data);
+              resolve(userInfo);
+            } catch (err) {
+              reject(new Error("Failed to parse Google user info"));
+            }
+          } else {
+            try {
+              const error = JSON.parse(data);
+              reject(new Error(error.error?.message || "Invalid Google token"));
+            } catch (err) {
+              reject(new Error("Invalid Google token"));
+            }
           }
-        } else {
-          try {
-            const error = JSON.parse(data);
-            reject(new Error(error.error?.message || 'Invalid Google token'));
-          } catch (err) {
-            reject(new Error('Invalid Google token'));
-          }
-        }
+        });
+      })
+      .on("error", (err) => {
+        reject(new Error("Failed to verify Google token"));
       });
-    }).on('error', (err) => {
-      reject(new Error('Failed to verify Google token'));
-    });
   });
 };
 
@@ -547,7 +579,8 @@ exports.googleLogin = async (req, res) => {
         // For new Google users, we need phone number to create account
         // Return error asking user to sign up with email/password first or provide phone number
         return res.status(400).json({
-          message: "Account not found. Please sign up with email and password first, or contact support to link your Google account.",
+          message:
+            "Account not found. Please sign up with email and password first, or contact support to link your Google account.",
         });
       } else {
         // User exists, update profile image if available
@@ -563,7 +596,8 @@ exports.googleLogin = async (req, res) => {
       // Check if account is suspended/inactive
       if (account.userStatus !== "active") {
         return res.status(403).json({
-          message: "Your account has been suspended. Please contact support for assistance."
+          message:
+            "Your account has been suspended. Please contact support for assistance.",
         });
       }
 
@@ -576,16 +610,14 @@ exports.googleLogin = async (req, res) => {
         account.phoneOtpExpiresAt = expiry;
 
         if (account.phoneNumber) {
-          await sendSMS(
-            account.phoneNumber,
-            `Your verification OTP is ${otp}`
-          );
+          await sendSMS(account.phoneNumber, `Your verification OTP is ${otp}`);
         }
 
         await account.save();
 
         return res.status(403).json({
-          message: "Account not verified. OTP sent to registered mobile number.",
+          message:
+            "Account not verified. OTP sent to registered mobile number.",
           phoneNumber: account.phoneNumber,
           pendingVerification: ["phone"],
           user: {
@@ -598,7 +630,6 @@ exports.googleLogin = async (req, res) => {
           },
         });
       }
-
     } else if (role === "employee") {
       account = await Employee.findOne({ email: googleUser.email });
 
@@ -611,7 +642,8 @@ exports.googleLogin = async (req, res) => {
       // Check if account is suspended/inactive
       if (account.employeeStatus !== "active") {
         return res.status(403).json({
-          message: "Your account has been suspended. Please contact support for assistance."
+          message:
+            "Your account has been suspended. Please contact support for assistance.",
         });
       }
 
@@ -633,8 +665,9 @@ exports.googleLogin = async (req, res) => {
       const parsedLat = parseFloat(latitude);
 
       if (!isNaN(parsedLon) && !isNaN(parsedLat)) {
-        let initialAddress = await Address.findOne({ userId: account._id })
-          .sort({ createdAt: 1 });
+        let initialAddress = await Address.findOne({
+          userId: account._id,
+        }).sort({ createdAt: 1 });
 
         if (initialAddress) {
           initialAddress.currentAddress = {
@@ -660,15 +693,14 @@ exports.googleLogin = async (req, res) => {
     const accessToken = jwt.sign(
       { id: account._id, email: account.email, role },
       getSecret("JWT_SECRET"),
-      { expiresIn: "7d" }
+      { expiresIn: "7d" },
     );
 
     const refreshToken = jwt.sign(
       { id: account._id, role },
       getSecret("JWT_REFRESH_SECRET"),
-      { expiresIn: "30d" }
+      { expiresIn: "30d" },
     );
-
 
     account.refreshToken = refreshToken;
     await account.save();
@@ -711,7 +743,7 @@ exports.logout = async (req, res) => {
       try {
         await DeviceToken.findOneAndDelete({
           userId: account._id,
-          deviceToken: deviceToken
+          deviceToken: deviceToken,
         });
       } catch (tokenErr) {
         console.warn("Device token removal failed:", tokenErr.message);
@@ -768,7 +800,6 @@ exports.logout = async (req, res) => {
       success: false,
       message: "Unknown role.",
     });
-
   } catch (err) {
     console.error("Logout Error:", err);
     return res.status(500).json({
@@ -868,7 +899,7 @@ exports.forgotPassword = async (req, res) => {
 
     await sendSMS(
       phoneNumber,
-      `Your OTP to reset your password is ${otp}. Valid for 15 minutes.`
+      `Your OTP to reset your password is ${otp}. Valid for 15 minutes.`,
     );
 
     res.status(200).json({
@@ -955,7 +986,6 @@ exports.resetPassword = async (req, res) => {
   }
 };
 
-
 exports.refreshAccessToken = async (req, res) => {
   try {
     const { refreshToken } = req.body;
@@ -1001,14 +1031,13 @@ exports.refreshAccessToken = async (req, res) => {
     const newAccessToken = jwt.sign(
       { id: account._id, role },
       getSecret("JWT_SECRET"),
-      { expiresIn: "1d" }
+      { expiresIn: "1d" },
     );
 
     return res.status(200).json({
       success: true,
       accessToken: newAccessToken,
     });
-
   } catch (err) {
     console.error("Refresh Token Error:", err);
     return res.status(500).json({
